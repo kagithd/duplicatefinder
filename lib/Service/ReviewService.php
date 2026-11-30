@@ -27,10 +27,7 @@ class ReviewService
     }
     public function groups(string $cursor, int $limit, string $owner = '', string $folder = ''): array
     {
-        $rows = $this->mapper->groups($cursor, $limit + 1, $owner, $folder);
-        $more = count($rows) > $limit;
-        $items = array_slice($rows, 0, $limit);
-        return ['items' => $items, 'nextCursor' => $more ? end($items)['hash'] : null];
+        return $this->mapper->groups($cursor, $limit, $owner, $folder);
     }
 
     public function missingFindings(int $cursor, int $limit, string $owner = '', string $folder = '', string $mime = ''): array

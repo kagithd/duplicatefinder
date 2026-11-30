@@ -47,6 +47,15 @@ class ReviewControllerTest extends TestCase
         $this->assertSame(200, $controller->members(str_repeat('a', 64))->getStatus());
     }
 
+    public function testAdminCanContinueAfterAnInvalidIndexedHashWithoutAcceptingItAsAGroup(): void
+    {
+        $service = $this->createMock(ReviewService::class);
+        $service->expects($this->once())->method('groups')->with('bad', 25)
+            ->willReturn(['items' => [], 'nextCursor' => null]);
+        $controller = $this->controller('admin', true, $service);
+        $this->assertSame(200, $controller->groups('~626164')->getStatus());
+    }
+
     public function testRejectsMalformedCursorsHashesAndPageSizesBeforeReading(): void
     {
         $service = $this->createMock(ReviewService::class);

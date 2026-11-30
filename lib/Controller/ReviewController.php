@@ -47,7 +47,8 @@ class ReviewController extends Controller
         if (!$this->isAdmin()) {
             return new DataResponse([], 403);
         }
-        if ($limit < 1 || $limit > 100 || ($cursor !== '' && !preg_match('/\A[a-f0-9]{64}\z/', $cursor))) {
+        if ($limit < 1 || $limit > 100 || ($cursor !== '' && !preg_match('/\A[a-f0-9]{64}\z/', $cursor) &&
+            !preg_match('/\A~(?:[a-f0-9]{2}){1,256}\z/', $cursor))) {
             return new DataResponse(['error' => 'Invalid page parameters'], 400);
         }
         if (strlen($owner) > 255 || strpos($owner, "\0") !== false || strlen($folder) > 4096 ||
@@ -55,6 +56,7 @@ class ReviewController extends Controller
             in_array('..', explode('/', $folder), true) || in_array('.', explode('/', $folder), true)))) {
             return new DataResponse(['error' => 'Invalid scope filters'], 400);
         }
+        if (str_starts_with($cursor, '~')) $cursor = hex2bin(substr($cursor, 1));
         return new DataResponse($this->service->groups($cursor, $limit, $owner, $folder));
     }
 

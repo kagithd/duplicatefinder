@@ -16,9 +16,9 @@ class ReviewServiceTest extends TestCase
     public function testGroupsUseLookaheadAndNeverResolveFiles(): void
     {
         $mapper = $this->createMock(ReviewMapper::class);
-        $mapper->method('groups')->with('', 2)->willReturn([
-            ['hash' => str_repeat('a', 64), 'referenceCount' => 3],
-            ['hash' => str_repeat('b', 64), 'referenceCount' => 2],
+        $mapper->method('groups')->with('', 1)->willReturn([
+            'items' => [['hash' => str_repeat('a', 64), 'referenceCount' => 3]],
+            'nextCursor' => str_repeat('a', 64),
         ]);
         $root = $this->createMock(IRootFolder::class);
         $root->expects($this->never())->method('getUserFolder');
@@ -27,6 +27,17 @@ class ReviewServiceTest extends TestCase
         $this->assertCount(1, $page['items']);
         $this->assertSame(3, $page['items'][0]['referenceCount']);
         $this->assertSame(str_repeat('a', 64), $page['nextCursor']);
+    }
+
+    public function testEmptyGroupPageCanContinuePastInvalidIndexedHashes(): void
+    {
+        $mapper = $this->createMock(ReviewMapper::class);
+        $mapper->expects($this->once())->method('groups')->with('', 1)
+            ->willReturn(['items' => [], 'nextCursor' => '~626164']);
+        $root = $this->createMock(IRootFolder::class);
+        $root->expects($this->never())->method('getUserFolder');
+        $service = new ReviewService($mapper, $root, $this->createMock(IUserManager::class));
+        $this->assertSame(['items' => [], 'nextCursor' => '~626164'], $service->groups('', 1));
     }
 
     public function testUnavailableReferencesRemainVisibleAndPaginationDoesNotResolveLookahead(): void

@@ -36,32 +36,22 @@ class ReviewMapper
     }
     public function groups(string $cursor, int $limit, string $owner = '', string $folder = ''): array
     {
+        // Keep the scan covered by (ignored, file_hash). Validation and path
+        // aggregation across the whole index make the first page slow on MySQL.
         $qb = $this->db->getQueryBuilder();
-        // Portable SHA-256 validation (SQLite, PostgreSQL and MySQL). The index
-        // contains canonical lowercase SHA-256 values, not image hashes.
-        $remaining = 'file_hash';
-        foreach (str_split('0123456789abcdef') as $digit) {
-            $remaining = "REPLACE($remaining, '$digit', '')";
-        }
         $qb->select('file_hash')
-            ->selectAlias($qb->createFunction('COUNT(*)'), 'reference_count')
-            ->selectAlias($qb->createFunction('MIN(path)'), 'sample_path')
             ->from('duplicatefinder_finfo')
             ->where($qb->expr()->eq('ignored', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
             ->andWhere($qb->expr()->gt('file_hash', $qb->createNamedParameter($cursor)))
-            ->andWhere($qb->expr()->eq($qb->createFunction('LENGTH(file_hash)'), $qb->createNamedParameter(64, IQueryBuilder::PARAM_INT)))
-            ->andWhere($qb->expr()->eq($qb->createFunction($remaining), $qb->createNamedParameter('')))
             ->groupBy('file_hash')
-            ->having($qb->expr()->gte($qb->createFunction('COUNT(*)'), $qb->createNamedParameter(2, IQueryBuilder::PARAM_INT)))
-            ->orderBy('file_hash', 'ASC')
-            ->setMaxResults($limit);
-        // Select matching hashes before global aggregation. Filtering the outer
-        // rows would hide copies belonging to other users and change counts.
+            ->having($qb->expr()->gte($qb->createFunction('COUNT(*)'), $qb->createNamedParameter(2, IQueryBuilder::PARAM_INT)));
+        // The scope selects candidate hashes; all their copies remain visible.
         if ($owner !== '' || $folder !== '') {
+            $globalSql = $qb->getSQL();
             $scope = $this->db->getQueryBuilder();
-            $scope->select('scope.file_hash')->from('duplicatefinder_finfo', 'scope')
+            $scope->select('scope.id')->from('duplicatefinder_finfo', 'scope')
                 ->where($scope->expr()->eq('scope.ignored', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
-                ->andWhere($scope->expr()->gt('scope.file_hash', $qb->createNamedParameter($cursor)));
+                ->andWhere($scope->expr()->eq('scope.file_hash', 'candidate.file_hash'));
             if ($owner !== '') $scope->andWhere($scope->expr()->eq('scope.owner', $qb->createNamedParameter($owner)));
             if ($folder !== '') {
                 $prefix = rtrim($folder, '/') . '/';
@@ -69,16 +59,102 @@ class ReviewMapper
                     $scope->createFunction('SUBSTR(scope.path, 1, ' . $qb->createNamedParameter(mb_strlen($prefix, 'UTF-8'), IQueryBuilder::PARAM_INT) . ')'),
                     $qb->createNamedParameter($prefix)));
             }
-            // Bind all parameters on the outer builder; the subquery stays SQL-only.
-            $qb->andWhere($qb->expr()->in('file_hash', $qb->createFunction($scope->getSQL())));
+            $qb->resetQueryPart('select')->resetQueryPart('from')->resetQueryPart('where')
+                ->resetQueryPart('groupBy')->resetQueryPart('having');
+            $qb->select('candidate.file_hash')
+                ->from($qb->createFunction('(' . $globalSql . ')'), 'candidate')
+                ->where($qb->createFunction('EXISTS (' . $scope->getSQL() . ')'));
         }
+        $qb->orderBy(($owner !== '' || $folder !== '') ? 'candidate.file_hash' : 'file_hash', 'ASC')
+            ->setMaxResults($limit + 1);
         $result = $qb->executeQuery();
         try {
-            return array_map(static fn (array $row): array => [
-                'hash' => $row['file_hash'],
-                'referenceCount' => (int)$row['reference_count'],
-                'samplePath' => $row['sample_path'],
-            ], $result->fetchAll());
+            $raw = $result->fetchAll();
+        } finally {
+            $result->closeCursor();
+        }
+        $hasMore = count($raw) > $limit;
+        $raw = array_slice($raw, 0, $limit);
+        $last = $raw ? end($raw)['file_hash'] : null;
+        $nextCursor = $hasMore && $last !== null
+            ? (preg_match('/\A[0-9a-f]{64}\z/D', $last) ? $last : '~' . bin2hex($last))
+            : null;
+        $hashes = [];
+        foreach ($raw as $row) {
+            $hash = $row['file_hash'];
+            if (preg_match('/\A[0-9a-fA-F]{64}\z/D', $hash)) {
+                $hashes[strtolower($hash)] = true;
+            }
+        }
+        if (!$hashes) return ['items' => [], 'nextCursor' => $nextCursor];
+
+        // Validate canonical rows and get example paths only for this small page.
+        // This also excludes a false group formed by case-insensitive collation.
+        $checked = $this->db->getQueryBuilder();
+        $checked->select('file_hash')
+            ->selectAlias($checked->createFunction('COUNT(*)'), 'reference_count')
+            ->selectAlias($checked->createFunction('MIN(path)'), 'sample_path')
+            ->from('duplicatefinder_finfo')
+            ->where($checked->expr()->eq('ignored', $checked->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+            ->andWhere($checked->expr()->in('file_hash', $checked->createNamedParameter(array_keys($hashes), IQueryBuilder::PARAM_STR_ARRAY)))
+            ->andWhere($checked->expr()->eq($checked->createFunction('LENGTH(file_hash)'), $checked->createNamedParameter(64, IQueryBuilder::PARAM_INT)))
+            ->andWhere($checked->expr()->eq($checked->createFunction(self::remainingHashCharacters('file_hash')), $checked->createNamedParameter('')))
+            ->groupBy('file_hash')
+            ->having($checked->expr()->gte($checked->createFunction('COUNT(*)'), $checked->createNamedParameter(2, IQueryBuilder::PARAM_INT)));
+        $result = $checked->executeQuery();
+        try {
+            $details = [];
+            foreach ($result->fetchAll() as $row) $details[$row['file_hash']] = $row;
+        } finally {
+            $result->closeCursor();
+        }
+
+        $allowed = $this->scopedHashes(array_keys($details), $owner, $folder);
+        $items = [];
+        foreach ($raw as $row) {
+            $hash = strtolower($row['file_hash']);
+            if (!isset($details[$hash], $allowed[$hash])) continue;
+            $detail = $details[$hash];
+            $items[] = [
+                'hash' => $hash,
+                'referenceCount' => (int)$detail['reference_count'],
+                'samplePath' => $detail['sample_path'],
+            ];
+            unset($details[$hash]);
+        }
+        return ['items' => $items, 'nextCursor' => $nextCursor];
+    }
+
+    private static function remainingHashCharacters(string $column): string
+    {
+        foreach (str_split('0123456789abcdef') as $digit) {
+            $column = "REPLACE($column, '$digit', '')";
+        }
+        return $column;
+    }
+
+    /** @return array<string, bool> */
+    private function scopedHashes(array $hashes, string $owner, string $folder): array
+    {
+        if (!$hashes) return [];
+        if ($owner === '' && $folder === '') return array_fill_keys($hashes, true);
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('file_hash')->from('duplicatefinder_finfo')
+            ->where($qb->expr()->eq('ignored', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+            ->andWhere($qb->expr()->in('file_hash', $qb->createNamedParameter($hashes, IQueryBuilder::PARAM_STR_ARRAY)))
+            ->andWhere($qb->expr()->eq($qb->createFunction('LENGTH(file_hash)'), $qb->createNamedParameter(64, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq($qb->createFunction(self::remainingHashCharacters('file_hash')), $qb->createNamedParameter('')));
+        if ($owner !== '') $qb->andWhere($qb->expr()->eq('owner', $qb->createNamedParameter($owner)));
+        if ($folder !== '') {
+            $prefix = rtrim($folder, '/') . '/';
+            $qb->andWhere($qb->expr()->eq(
+                $qb->createFunction('SUBSTR(path, 1, ' . $qb->createNamedParameter(mb_strlen($prefix, 'UTF-8'), IQueryBuilder::PARAM_INT) . ')'),
+                $qb->createNamedParameter($prefix)));
+        }
+        $qb->groupBy('file_hash');
+        $result = $qb->executeQuery();
+        try {
+            return array_fill_keys(array_column($result->fetchAll(), 'file_hash'), true);
         } finally {
             $result->closeCursor();
         }
