@@ -5,6 +5,36 @@ return [
        // Page routes
        ['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
 
+       // Administrative read-only review
+       ['name' => 'review_share#page', 'url' => '/api/review/members/{appRef}/shares', 'verb' => 'GET'],
+       ['name' => 'review_group#page', 'url' => '/api/review/members/{appRef}/group-members', 'verb' => 'GET'],
+       ['name' => 'review#index', 'url' => '/review', 'verb' => 'GET'],
+       ['name' => 'review#groups', 'url' => '/api/review/groups', 'verb' => 'GET'],
+       ['name' => 'review#members', 'url' => '/api/review/groups/{hash}/members', 'verb' => 'GET'],
+
+       ['name' => 'detail_artifact#getDetail', 'url' => '/api/review/members/{appRef}/evidence/{evidenceId}/details/{detailId}', 'verb' => 'GET'],
+       ['name' => 'preview_artifact#getPreview', 'url' => '/api/review/members/{appRef}/evidence/{evidenceId}/preview', 'verb' => 'GET'],
+
+       ['name' => 'review#missingFindings', 'url' => '/api/review/missing-findings', 'verb' => 'GET'],
+        ['name' => 'review#reference', 'url' => '/api/review/references/{appRef}', 'verb' => 'GET'],
+       ['name' => 'evidence_search#search', 'url' => '/api/review/evidence', 'verb' => 'GET'],
+       ['name' => 'evidence#history', 'url' => '/api/review/members/{appRef}/evidence', 'verb' => 'GET'],
+       ['name' => 'content_evidence#history', 'url' => '/api/review/members/{appRef}/content-evidence', 'verb' => 'GET'],
+
+       ['name' => 'plan#create', 'url' => '/api/review/plans', 'verb' => 'POST'],
+       ['name' => 'plan#listing', 'url' => '/api/review/plans', 'verb' => 'GET'],
+       ['name' => 'plan#append', 'url' => '/api/review/plans/{planId}/revisions', 'verb' => 'POST'],
+       ['name' => 'plan#revision', 'url' => '/api/review/plans/{planId}/revisions/{revision}', 'verb' => 'GET'],
+       ['name' => 'plan#export', 'url' => '/api/review/plans/{planId}/revisions/{revision}/export', 'verb' => 'GET'],
+
+       ['name' => 'check_job#create', 'url' => '/api/review/checks', 'verb' => 'POST'],
+       ['name' => 'check_job#listing', 'url' => '/api/review/checks', 'verb' => 'GET'],
+       ['name' => 'check_job#get', 'url' => '/api/review/checks/{jobId}', 'verb' => 'GET'],
+       ['name' => 'check_job#cancel', 'url' => '/api/review/checks/{jobId}/cancel', 'verb' => 'POST'],
+
+       ['name' => 'worker_control#status', 'url' => '/api/review/worker', 'verb' => 'GET'],
+       ['name' => 'worker_control#start', 'url' => '/api/review/worker/start', 'verb' => 'POST'],
+       ['name' => 'worker_control#stop', 'url' => '/api/review/worker/stop', 'verb' => 'POST'],
        // Filter routes
        ['name' => 'filter#index', 'url' => '/api/filters', 'verb' => 'GET'],
        ['name' => 'filter#create', 'url' => '/api/filters', 'verb' => 'POST'],
