@@ -100,6 +100,26 @@ test('group list names an indexed example and keeps the hash in technical detail
     dispose(vm)
 })
 
+test('group cards distinguish independent file IDs from shared paths and unknown metadata', async () => {
+    const vm = mount(async url => {
+        if (url.endsWith('/members')) return { data: { items: [], nextCursor: null } }
+        return { data: { items: [
+            { hash: hashA, referenceCount: 3, fileIdentities: { status: 'multiple', distinct: 2, resolved: 3 } },
+            { hash: hashB, referenceCount: 2, fileIdentities: { status: 'same', distinct: 1, resolved: 2 } },
+            { hash: 'c'.repeat(64), referenceCount: 2, fileIdentities: { status: 'unknown', distinct: 1, resolved: 1 } },
+        ], nextCursor: null } }
+    })
+    await tick()
+    assert.match(vm.$el.querySelector('[data-group-multiple]').textContent, /2 distinct file IDs/)
+    assert.match(vm.$el.querySelector('[data-group-same]').textContent, /One file ID through multiple paths/)
+    assert.match(vm.$el.querySelector('[data-group-unknown]').textContent, /not fully resolved/)
+    vm.$el.querySelector('[data-independent-only]').click()
+    await tick()
+    assert.equal(vm.$el.querySelectorAll('[data-group]').length, 1)
+    assert.ok(vm.$el.querySelector('[data-group-multiple]'))
+    dispose(vm)
+})
+
 test('next group page replaces the previous page and clears selected members', async () => {
     const vm = mount(async (url, options) => {
         if (url.endsWith('/members')) return { data: { items: [{ id: 1, indexOwner: 'alice', indexPath: '/alice/files/old' }], nextCursor: null } }

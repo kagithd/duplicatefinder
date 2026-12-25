@@ -122,7 +122,118 @@ class ReviewMapper
             ];
             unset($details[$hash]);
         }
+        $identities = $this->identitySummaries($items);
+        foreach ($items as &$item) {
+            $item['fileIdentities'] = $identities[$item['hash']] ?? [
+                'status' => 'unknown', 'distinct' => 0, 'resolved' => 0,
+            ];
+        }
+        unset($item);
         return ['items' => $items, 'nextCursor' => $nextCursor];
+    }
+
+    /**
+     * Resolve only metadata on the current group page. A filecache ID is a
+     * physical identity hint, not proof that the bytes still match the index.
+     * The cap keeps one pathological group from making navigation unbounded.
+     *
+     * @return array<string, array{status:string,distinct:int,resolved:int}>
+     */
+    private function identitySummaries(array $groups): array
+    {
+        if (!$groups) return [];
+        $hashes = array_column($groups, 'hash');
+        $expected = array_column($groups, 'referenceCount', 'hash');
+        $rows = $this->db->getQueryBuilder();
+        $rows->select('id', 'owner', 'path', 'file_hash')->from('duplicatefinder_finfo')
+            ->where($rows->expr()->eq('ignored', $rows->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+            ->andWhere($rows->expr()->in('file_hash', $rows->createNamedParameter($hashes, IQueryBuilder::PARAM_STR_ARRAY)))
+            ->orderBy('file_hash', 'ASC')->addOrderBy('id', 'ASC')->setMaxResults(5001);
+        $result = $rows->executeQuery();
+        try { $refs = $result->fetchAll(); }
+        finally { $result->closeCursor(); }
+        $refs = array_values(array_filter($refs, static fn (array $ref): bool => isset($expected[$ref['file_hash']])));
+
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('user_id', 'mount_point', 'storage_id', 'root_id')->from('mounts');
+        $result = $qb->executeQuery();
+        try { $mountRows = $result->fetchAll(); }
+        finally { $result->closeCursor(); }
+        $mounts = [];
+        $rootIds = [];
+        foreach ($mountRows as $mount) {
+            $mounts[$mount['user_id']][] = $mount;
+            $rootIds[(int)$mount['root_id']] = true;
+        }
+        foreach ($mounts as &$userMounts) {
+            usort($userMounts, static fn (array $a, array $b): int => strlen($b['mount_point']) <=> strlen($a['mount_point']));
+        }
+        unset($userMounts);
+
+        $roots = [];
+        foreach (array_chunk(array_keys($rootIds), 500) as $ids) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('fileid', 'storage', 'path')->from('filecache')
+                ->where($qb->expr()->in('fileid', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+            $result = $qb->executeQuery();
+            try {
+                foreach ($result->fetchAll() as $root) $roots[(int)$root['fileid']] = $root;
+            } finally { $result->closeCursor(); }
+        }
+
+        $paths = [];
+        $seen = [];
+        foreach ($refs as $ref) {
+            $hash = $ref['file_hash'];
+            $seen[$hash] = ($seen[$hash] ?? 0) + 1;
+            foreach ($mounts[$ref['owner']] ?? [] as $mount) {
+                if (!str_starts_with($ref['path'], $mount['mount_point'])) continue;
+                $root = $roots[(int)$mount['root_id']] ?? null;
+                if ($root !== null && (int)$root['storage'] === (int)$mount['storage_id']) {
+                    $suffix = substr($ref['path'], strlen($mount['mount_point']));
+                    $path = $root['path'] === '' ? $suffix : rtrim($root['path'], '/') . '/' . $suffix;
+                    $paths[(int)$mount['storage_id']][md5($path)] = $path;
+                    $refPaths[$hash][] = [(int)$mount['storage_id'], md5($path), $path];
+                }
+                break;
+            }
+        }
+
+        $fileIds = [];
+        foreach ($paths as $storage => $byHash) {
+            foreach (array_chunk(array_keys($byHash), 500) as $chunk) {
+                $qb = $this->db->getQueryBuilder();
+                $qb->select('fileid', 'path_hash', 'path')->from('filecache')
+                    ->where($qb->expr()->eq('storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
+                    ->andWhere($qb->expr()->in('path_hash', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_STR_ARRAY)));
+                $result = $qb->executeQuery();
+                try {
+                    foreach ($result->fetchAll() as $file) {
+                        $fileIds[$storage][$file['path_hash']][$file['path']] = (int)$file['fileid'];
+                    }
+                } finally { $result->closeCursor(); }
+            }
+        }
+
+        $summaries = [];
+        foreach ($groups as $group) {
+            $hash = $group['hash'];
+            $ids = [];
+            $resolved = 0;
+            foreach ($refPaths[$hash] ?? [] as [$storage, $pathHash, $path]) {
+                $id = $fileIds[$storage][$pathHash][$path] ?? null;
+                if ($id === null) continue;
+                $ids[$id] = true;
+                $resolved++;
+            }
+            $distinct = count($ids);
+            $complete = ($seen[$hash] ?? 0) === $expected[$hash] && $resolved === $expected[$hash];
+            $summaries[$hash] = [
+                'status' => $distinct >= 2 ? 'multiple' : ($complete && $distinct === 1 ? 'same' : 'unknown'),
+                'distinct' => $distinct, 'resolved' => $resolved,
+            ];
+        }
+        return $summaries;
     }
 
     private static function remainingHashCharacters(string $column): string
