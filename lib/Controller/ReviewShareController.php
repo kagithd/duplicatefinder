@@ -2,6 +2,7 @@
 namespace OCA\DuplicateFinder\Controller;
 use OCA\DuplicateFinder\Service\ReviewShareService;
 use OCA\DuplicateFinder\Exception\EvidenceConflictException;
+use OCA\DuplicateFinder\Exception\ShareProviderNotQualifiedException;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\{IRequest,IUserSession,IGroupManager};
@@ -18,6 +19,7 @@ class ReviewShareController extends Controller {
         try { return new DataResponse($this->service->page($appRef,$depth,$type,$offset,$limit)); }
         catch (EvidenceConflictException $e) { return new DataResponse(['error'=>'Share context changed or is unavailable'],409); }
         catch (\InvalidArgumentException $e) { return new DataResponse(['error'=>'Invalid share page'],400); }
+        catch (ShareProviderNotQualifiedException $e) { return new DataResponse(['error'=>'share_provider_not_qualified'],422); }
         catch (\Throwable $e) { return new DataResponse(['error'=>'Share observation unavailable'],503); }
     }
 }

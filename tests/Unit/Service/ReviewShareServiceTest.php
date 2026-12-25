@@ -2,6 +2,8 @@
 namespace OCA\DuplicateFinder\Tests\Unit\Service;
 use OCA\DuplicateFinder\Service\ReviewShareService;
 use OCA\DuplicateFinder\Service\ReviewService;
+use OCA\DuplicateFinder\Exception\ShareProviderNotQualifiedException;
+use OCP\Files\Mount\IShareOwnerlessMount;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -40,6 +42,13 @@ class ReviewShareServiceTest extends TestCase {
         $this->assertNull($page['items'][0]['recipientPath']);
         $this->assertSame('/alice/files/a.png',$page['ownerPath']);
         $this->assertFalse($page['complete']);
+    }
+    public function testOwnerlessMountDoesNotQueryDirectShares(): void {
+        [$service,$manager,$file]=$this->fixture();
+        $file->method('getMountPoint')->willReturn($this->createMock(IShareOwnerlessMount::class));
+        $manager->expects($this->never())->method('getSharesBy');
+        $this->expectException(ShareProviderNotQualifiedException::class);
+        $service->page(1);
     }
     public function testInvalidPageDoesNotQueryProvider(): void {
         [$service,$manager]=$this->fixture(); $manager->expects($this->never())->method('getSharesBy');
