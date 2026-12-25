@@ -319,6 +319,45 @@ class PlanService {
             'isHead'=>$head===$revision,'scope'=>'current_metadata_only',
             'executable'=>false,'items'=>$items,'nextCursor'=>$next<count($members)?$next:null];
     }
+    /** Current indexed routes to the selected physical files, one bounded page at a time. */
+    public function indexedRoutes(string $planId,int $revision,int $removeRef,int $cursor=0):?array {
+        $record=$this->revision($planId,$revision);
+        if($record===null) return null;
+        if($removeRef<1||$cursor<0) throw new \InvalidArgumentException('Invalid indexed route request');
+        $selected=[];
+        foreach($record['members']??[] as $member) $selected[$member['appRef']]=$member;
+        $source=$selected[$removeRef]??null;
+        $kept=$selected[$source['keepRef']??0]??null;
+        if($source===null||$source['action']!=='remove'||$kept===null||$kept['action']!=='keep') {
+            throw new \InvalidArgumentException('Removal and kept file required');
+        }
+        $head=$this->mapper->headRevision($planId);
+        if($head===null) throw new EvidenceConflictException('Plan head unavailable');
+        foreach([$source,$kept] as $member) {
+            $current=$this->review->reference($member['appRef']);
+            if($current===null||$this->index->candidateHash($member['appRef'])!==$record['hash']
+                ||$this->canonical($current)!==$this->canonical($member['observed'])) {
+                throw new EvidenceConflictException('Selected file metadata changed');
+            }
+        }
+        $identity=static fn(array $item):?string => ($item['availability']??null)==='available'
+            && isset($item['storageId'],$item['nodeId'])
+            ? $item['storageId'].':'.$item['nodeId'] : null;
+        $sourceId=$identity($source['observed']);
+        $keptId=$identity($kept['observed']);
+        if($sourceId===null||$keptId===null||$sourceId===$keptId) {
+            throw new EvidenceConflictException('Distinct selected files unavailable');
+        }
+        $page=$this->review->members($record['hash'],$cursor,50);
+        foreach($page['items'] as &$item) {
+            $id=$identity($item);
+            $item['relation']=$id===null?'unresolved':($id===$sourceId?'proposed_removal':($id===$keptId?'selected_kept_file':'other_file'));
+        }
+        unset($item);
+        return ['planId'=>$planId,'revision'=>$revision,'headRevision'=>$head,'isHead'=>$head===$revision,
+            'removeRef'=>$removeRef,'keepRef'=>$kept['appRef'],'scope'=>'current_indexed_group_page_only',
+            'executable'=>false,'items'=>$page['items'],'nextCursor'=>$page['nextCursor']];
+    }
     private function addRecordBytes(int &$total, int $additional): void
     {
         $total += $additional;

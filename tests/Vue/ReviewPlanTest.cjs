@@ -30,6 +30,24 @@ test('current status loads bounded pages for the exact saved revision', async()=
  assert.deepEqual(calls.map(x=>x[1]),[0,20])
  assert.equal(vm.currentStatusLabel('changed'),'Saved metadata changed')
 })
+test('indexed routes accumulate bounded pages for the selected removal only', async()=>{
+ const calls=[]
+ const vm=component({get:async(url,options)=>{
+  calls.push([url,options.params.cursor])
+  return {data:{planId:'p',revision:3,removeRef:42,keepRef:41,executable:false,
+   items:[{id:options.params.cursor+1,relation:options.params.cursor?'selected_kept_file':'proposed_removal',path:'/alice/files/copy'}],
+   nextCursor:options.params.cursor?null:7}}
+ }})
+ vm.record={planId:'p',revision:3,members:[{appRef:42,action:'remove',keepRef:41}]}
+ await vm.loadIndexedRoutes(vm.record.members[0],0)
+ await vm.loadIndexedRoutes(vm.record.members[0],7)
+ assert.deepEqual(vm.indexedRoutes[42].items.map(x=>x.id),[1,8])
+ assert.equal(vm.indexedRoutes[42].nextCursor,null)
+ assert.equal(vm.indexedRoutes[42].executable,false)
+ assert.deepEqual(calls.map(x=>x[1]),[0,7])
+ assert.match(calls[0][0],/removals\/42\/indexed-routes$/)
+ assert.equal(vm.indexedRouteLabel('proposed_removal'),'Path to proposed removal file')
+})
 test('captures explicit references across pages and preserves metadata and retry identity', async()=>{
  const calls=[]
  const vm=component({post:async(u,p)=>{calls.push(JSON.parse(JSON.stringify(p.payload)));throw {response:{status:409}}}})
@@ -104,7 +122,8 @@ test('renders escaped selected owners and paths and reviews an exact immutable r
  assert.match(summary.querySelector('[data-access-consequences]').textContent,/continued access is unknown/)
  assert.match(summary.querySelector('[data-access-consequences]').textContent,/owner-b/)
  assert.equal(vm.$el.querySelector('details').hasAttribute('open'),false)
- assert.equal(summary.querySelectorAll('button,select,input,textarea').length,0)
+ assert.equal(summary.querySelectorAll('button[data-load-indexed-routes]').length,1)
+ assert.equal(summary.querySelectorAll('select,input,textarea').length,0)
  assert.equal(vm.decisions.length,1)
  vm.saved=true;await tick()
  const note=vm.$el.querySelector('textarea');note.value='changed';note.dispatchEvent(new window.Event('input'));await tick()

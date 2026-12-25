@@ -11,7 +11,7 @@ class PlanControllerTest extends TestCase  {
         $s=$this->createMock(PlanService::class);
         $s->expects($this->never())->method('create');
         $c=new PlanController('duplicatefinder',$this->createMock(IRequest::class),$this->createMock(IUserSession::class),$this->createMock(IGroupManager::class),$s);
-        foreach([$c->create([]),$c->append('x',[]),$c->listing(),$c->revision('x',1),$c->currentStatus('x',1),$c->export('x',1)] as $r)$this->assertSame(403,$r->getStatus());
+        foreach([$c->create([]),$c->append('x',[]),$c->listing(),$c->revision('x',1),$c->currentStatus('x',1),$c->indexedRoutes('x',1,1),$c->export('x',1)] as $r)$this->assertSame(403,$r->getStatus());
     }
     public function testNoAuthenticationOrCsrfExemptions():void  {
         $r=new \ReflectionClass(PlanController::class);
