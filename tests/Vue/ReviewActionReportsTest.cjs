@@ -51,5 +51,61 @@ test('admin report view renders exact paths as text and makes only read requests
     assert.match(vm.$el.textContent, /<script>bad<\/script>/)
     assert.equal(vm.$el.querySelector('img,script'), null)
     assert.match(vm.$el.textContent, /This exact plan revision has not been approved/)
+    assert.equal(vm.$el.querySelector('.action-reports__action > button').disabled, true)
+    vm.$destroy(); vm.$el.remove()
+})
+
+test('one explicit approval posts only the selected report revision and never starts a move', async () => {
+    const calls = []
+    const id = 'review-20260101T000000Z-aaaaaaaa-r3-abcdefgh'
+    const report = { schemaVersion: 1, state: 'review_artifact', executable: false,
+        planId: 'a'.repeat(32), revision: 3, headRevision: 3, artifactSha256: 'b'.repeat(64),
+        limitations: [], actions: [{ kind: 'proposed_quarantine_move', removeRef: 2, keepRef: 1,
+            source: { appRef: 2, owner: 'alice', accessUser: 'alice', path: '/alice/files/remove.bin', nodeId: 2, size: 12, imageChecks: [] },
+            kept: { appRef: 1, owner: 'bob', accessUser: 'bob', path: '/bob/files/keep.bin', nodeId: 1, size: 12, imageChecks: [] },
+            sourceCurrentMetadata: { status: 'unchanged' }, keptCurrentMetadata: { status: 'unchanged' },
+            byteAudit: { source: { current: { status: 'read' } }, kept: { current: { status: 'read' } }, bytesMatchedDuringAudit: true },
+            proposedDestination: '/alice/files/quarantine', destinationStatus: 'not_checked', indexedRoutesComplete: true,
+            indexedRoutes: [], blockers: ['explicit_approval_missing', 'locked_preflight_missing', 'quarantine_destination_not_checked'] }] }
+    const sfc = compiler.parseComponent(fs.readFileSync('src/components/ReviewActionReports.vue', 'utf8'))
+    const code = babel.transformSync(sfc.script.content, { babelrc: false, configFile: false,
+        plugins: ['@babel/plugin-transform-modules-commonjs'] }).code
+    const mod = { exports: {} }
+    new Function('require', 'module', 'exports', code)(name => {
+        if (name === '@nextcloud/router') return { generateUrl: value => value }
+        if (name === '@nextcloud/axios') return {
+            get: async url => {
+                calls.push(['GET', url])
+                if (url.endsWith('/action-reports')) return { data: { items: [{ reportId: id }], nextCursor: null } }
+                if (url.endsWith('/approvals/2')) return { data: { actionRef: 2, approved: false } }
+                return { data: report }
+            },
+            post: async (url, payload) => {
+                calls.push(['POST', url, payload])
+                return { data: { actionRef: 2, approved: true, executionStatus: 'unknown' } }
+            },
+        }
+        return require(name)
+    }, mod, mod.exports)
+    const component = mod.exports.default
+    Object.assign(component, compiler.compileToFunctions(sfc.template.content))
+    const vm = new Vue({ ...component, methods: { ...component.methods, t: (_, text) => text } }).$mount()
+    document.body.append(vm.$el)
+    vm.$el.querySelector('button').click(); await tick()
+    vm.$el.querySelector('ul button').click(); await tick()
+    vm.$el.querySelector('.action-reports__action > button').click(); await tick()
+    const panel = vm.$el.querySelector('[data-action-approval]')
+    assert.ok(panel)
+    assert.match(panel.textContent, /\/alice\/files\/remove\.bin/)
+    assert.match(panel.textContent, /\/bob\/files\/keep\.bin/)
+    const approveButton = panel.querySelector('button')
+    assert.equal(approveButton.disabled, true)
+    panel.querySelector('input[type="checkbox"]').click(); await tick()
+    assert.equal(approveButton.disabled, false)
+    approveButton.click(); await tick()
+    assert.deepEqual(calls.at(-1), ['POST', '/apps/duplicatefinder/api/review/action-reports/' + id + '/approvals',
+        { actionRef: 2, artifactSha256: 'b'.repeat(64), acknowledged: true }])
+    assert.match(panel.textContent, /Approval recorded. Execution status is not available/)
+    assert.equal(calls.filter(call => call[0] === 'POST').length, 1)
     vm.$destroy(); vm.$el.remove()
 })

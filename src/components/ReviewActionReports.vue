@@ -1,7 +1,7 @@
 <template>
 	<section class="action-reports" aria-labelledby="action-reports-heading">
 		<h2 id="action-reports-heading">{{ t('duplicatefinder', 'Saved action reports') }}</h2>
-		<p>{{ t('duplicatefinder', 'Reports show earlier read-only observations. They do not authorize or execute file or index actions.') }}</p>
+		<p>{{ t('duplicatefinder', 'Reports show earlier observations. A separate approval records a decision but does not move or delete files.') }}</p>
 		<button type="button" :disabled="loading" @click="loadReports('')">{{ t('duplicatefinder', 'Load action reports') }}</button>
 		<p v-if="loading" role="status">{{ t('duplicatefinder', 'Loading') }}</p>
 		<p v-if="listError" role="alert">{{ t('duplicatefinder', 'Action reports could not be loaded.') }}</p>
@@ -31,6 +31,20 @@
 					</div>
 				</div>
 				<p>{{ t('duplicatefinder', 'Bytes matched during last audit') }}: {{ action.byteAudit.bytesMatchedDuringAudit === true ? t('duplicatefinder', 'Yes') : t('duplicatefinder', 'Unverified') }}</p>
+				<button type="button" :disabled="!mayRequestApproval(action)" @click="beginApproval(action)">{{ t('duplicatefinder', 'Review approval for this move') }}</button>
+				<p v-if="!mayRequestApproval(action)">{{ t('duplicatefinder', 'This action has unresolved review blockers and cannot be approved.') }}</p>
+				<div v-if="approvalRef === action.removeRef" class="action-reports__approval" data-action-approval>
+					<p v-if="approvalLoading" role="status">{{ t('duplicatefinder', 'Loading approval status') }}</p>
+					<p v-if="approvalError" role="alert">{{ t('duplicatefinder', 'Approval status or recording failed. No file action was started.') }}</p>
+					<p v-if="approvalStatus && approvalStatus.approved">{{ t('duplicatefinder', 'Approval recorded. Execution status is not available in this view.') }}</p>
+					<template v-else-if="!approvalLoading">
+						<p><strong>{{ t('duplicatefinder', 'Proposed removal') }}:</strong> <span class="action-reports__path">{{ action.source.path }}</span></p>
+						<p><strong>{{ t('duplicatefinder', 'Keep') }}:</strong> <span class="action-reports__path">{{ action.kept.path }}</span></p>
+						<p>{{ t('duplicatefinder', 'Moving the source may remove access through its shared paths. The selected kept file is not shared automatically.') }}</p>
+						<label><input v-model="approvalAcknowledged" type="checkbox"> {{ t('duplicatefinder', 'I reviewed both files, their checks, paths and access consequences for this exact report.') }}</label>
+						<button type="button" :disabled="!approvalAcknowledged || approvalBusy || approvalError" @click="approve(action)">{{ t('duplicatefinder', 'Record approval for this one move') }}</button>
+					</template>
+				</div>
 				<p>{{ t('duplicatefinder', 'Proposed destination') }}: <span class="action-reports__path">{{ action.proposedDestination || '—' }}</span> · {{ action.destinationStatus }}</p>
 				<h5>{{ t('duplicatefinder', 'Remaining blockers') }}</h5>
 				<ul><li v-for="blocker in action.blockers" :key="blocker">{{ blockerLabel(blocker) }}</li></ul>
@@ -52,7 +66,9 @@ import { generateUrl } from '@nextcloud/router'
 export default {
 	name: 'ReviewActionReports',
 	data() { return { reports: [], nextCursor: null, loading: false, listError: false,
-		report: null, reportLoading: false, reportError: false, requestId: 0 } },
+		report: null, reportId: '', reportLoading: false, reportError: false, requestId: 0,
+		approvalRef: null, approvalStatus: null, approvalLoading: false,
+		approvalBusy: false, approvalError: false, approvalAcknowledged: false, approvalRequest: 0 } },
 	methods: {
 		reportTime(reportId) {
 			const match = /^review-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-[a-f0-9]{8}-r(\d+)-/.exec(reportId)
@@ -97,6 +113,46 @@ export default {
 				{ role: this.t('duplicatefinder', 'Keep'), file: action.kept, metadata: action.keptCurrentMetadata, audit: action.byteAudit.kept },
 			]
 		},
+		mayRequestApproval(action) {
+			const expected = ['explicit_approval_missing', 'locked_preflight_missing', 'quarantine_destination_not_checked']
+			return this.report?.headRevision === this.report?.revision
+				&& action.kind === 'proposed_quarantine_move'
+				&& Array.isArray(action.blockers)
+				&& [...action.blockers].sort().join('|') === expected.join('|')
+				&& action.byteAudit?.bytesMatchedDuringAudit === true
+				&& action.indexedRoutesComplete === true
+		},
+		async beginApproval(action) {
+			const request = ++this.approvalRequest
+			const reportId = this.reportId
+			this.approvalRef = action.removeRef
+			this.approvalStatus = null
+			this.approvalError = false
+			this.approvalAcknowledged = false
+			this.approvalLoading = true
+			try {
+				const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/action-reports/'
+					+ encodeURIComponent(reportId) + '/approvals/' + action.removeRef))
+				if (request === this.approvalRequest) this.approvalStatus = data
+			} catch (error) { if (request === this.approvalRequest) this.approvalError = true }
+			finally { if (request === this.approvalRequest) this.approvalLoading = false }
+		},
+		async approve(action) {
+			if (!this.approvalAcknowledged || !this.mayRequestApproval(action) || this.approvalBusy || this.approvalError) return
+			const request = this.approvalRequest
+			const reportId = this.reportId
+			const digest = this.report.artifactSha256
+			this.approvalBusy = true
+			this.approvalError = false
+			try {
+				const { data } = await axios.post(generateUrl('/apps/duplicatefinder/api/review/action-reports/'
+					+ encodeURIComponent(reportId) + '/approvals'), {
+					actionRef: action.removeRef, artifactSha256: digest, acknowledged: true,
+				})
+				if (request === this.approvalRequest) this.approvalStatus = data
+			} catch (error) { if (request === this.approvalRequest) this.approvalError = true }
+			finally { this.approvalBusy = false }
+		},
 		async loadReports(cursor) {
 			this.loading = true
 			this.listError = false
@@ -108,7 +164,12 @@ export default {
 		},
 		async openReport(reportId) {
 			const request = ++this.requestId
+			this.approvalRequest++
 			this.report = null
+			this.reportId = reportId
+			this.approvalRef = null
+			this.approvalStatus = null
+			this.approvalAcknowledged = false
 			this.reportError = false
 			this.reportLoading = true
 			try {
@@ -128,6 +189,8 @@ export default {
 .action-reports__files > div { min-width: 0; }
 .action-reports__path, code { overflow-wrap: anywhere; white-space: pre-wrap; }
 .action-reports__scroll { overflow-x: auto; }
+.action-reports__approval { margin: 12px 0; padding: 12px; border: 1px solid var(--color-border); border-radius: var(--border-radius); }
+.action-reports__approval label { display: block; margin: 12px 0; }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: 8px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
 @media (max-width: 800px) { .action-reports__files { grid-template-columns: minmax(0, 1fr); } }
