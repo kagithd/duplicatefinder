@@ -104,7 +104,7 @@ test('one explicit approval posts only the selected report revision and never st
     assert.equal(approveButton.disabled, false)
     approveButton.click(); await tick()
     assert.deepEqual(calls.at(-1), ['POST', '/apps/duplicatefinder/api/review/action-reports/' + id + '/approvals',
-        { actionRef: 2, artifactSha256: 'b'.repeat(64), acknowledged: true }])
+        { payload: { actionRef: 2, artifactSha256: 'b'.repeat(64), acknowledged: true } }])
     assert.match(panel.textContent, /Approval recorded. Execution status is not available/)
     assert.equal(calls.filter(call => call[0] === 'POST').length, 1)
     vm.$destroy(); vm.$el.remove()

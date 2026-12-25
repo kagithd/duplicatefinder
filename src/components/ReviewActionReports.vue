@@ -146,8 +146,9 @@ export default {
 			this.approvalError = false
 			try {
 				const { data } = await axios.post(generateUrl('/apps/duplicatefinder/api/review/action-reports/'
-					+ encodeURIComponent(reportId) + '/approvals'), {
+					+ encodeURIComponent(reportId) + '/approvals'), { payload: {
 					actionRef: action.removeRef, artifactSha256: digest, acknowledged: true,
+				},
 				})
 				if (request === this.approvalRequest) this.approvalStatus = data
 			} catch (error) { if (request === this.approvalRequest) this.approvalError = true }
