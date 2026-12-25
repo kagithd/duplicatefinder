@@ -477,3 +477,26 @@ test('comparison selection survives group navigation without changing plan or ch
  vm.selectGroup(hashB);await tick();assert.equal(vm.$refs.comparison.items.length,1);
  assert.equal(vm.$refs.checks.selection.length,0);assert.equal(vm.$refs.plan.decisions.length,0);dispose(vm);
 });
+test('distinct file identity count separates shared paths from independent copies', async () => {
+ const vm=mount(async url => {
+  if (!url.endsWith('/members')) return { data: { items: [{ hash: hashA, referenceCount: 4 }], nextCursor: null } }
+  return { data: { items: [
+   { id: 1, indexOwner: 'alice', indexPath: '/alice/files/a', availability: 'available', nodeId: 50 },
+   { id: 2, indexOwner: 'bob', indexPath: '/bob/files/a', availability: 'available', nodeId: 50 },
+   { id: 3, indexOwner: 'carol', indexPath: '/carol/files/a', availability: 'available', nodeId: 51 },
+   { id: 4, indexOwner: 'dave', indexPath: '/dave/files/a', availability: 'unavailable', nodeId: null },
+  ], nextCursor: 4 } }
+ })
+ await tick()
+ vm.$el.querySelector('[data-group]').click()
+ await tick()
+ assert.match(vm.$el.querySelector('[data-file-identities]').textContent, /2 distinct Nextcloud file IDs.*3 resolved references.*1 unavailable or unidentified references/)
+ assert.equal(vm.$el.querySelector('[data-shared-identity]'), null)
+ assert.match(vm.$el.textContent, /Other reference pages have not been checked/)
+ vm.members = vm.members.slice(0, 2)
+ vm.nextMemberCursor = null
+ await tick()
+ assert.match(vm.$el.querySelector('[data-file-identities]').textContent, /1 distinct Nextcloud file IDs.*2 resolved references.*0 unavailable or unidentified references/)
+ assert.match(vm.$el.querySelector('[data-shared-identity]').textContent, /not independent removable copies/)
+ dispose(vm)
+})
