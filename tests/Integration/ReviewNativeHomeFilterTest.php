@@ -25,10 +25,13 @@ class ReviewNativeHomeFilterTest extends TestCase
             $homeA = $this->storage($db, 'home::' . $a);
             $homeB = $this->storage($db, 'home::' . $b);
             $smb = $this->storage($db, 'smb::native-test-' . $tag);
+            $groupFolder = $this->storage($db, 'local::/native-test-' . $tag . '/');
             $this->candidate($db, $a, '/' . $a . '/files/a.jpg', $homeA, 'files/a.jpg', $hash);
             $this->candidate($db, $b, '/' . $b . '/files/b.jpg', $homeB, 'files/b.jpg', $hash);
             $this->candidate($db, $a, '/' . $a . '/files/remote.jpg', $smb, 'files/remote.jpg', $hash);
             $this->candidate($db, $a, '/' . $b . '/files/shared.jpg', $homeB, 'files/shared.jpg', $hash);
+            $this->candidate($db, $a, '/' . $a . '/files/group/photo.jpg', $groupFolder, 'photo.jpg', $hash);
+            $this->index($db, $b, '/' . $b . '/files/group/photo.jpg', $hash);
             $this->candidate($db, $a, '/' . $a . '/files/only-local.jpg', $homeA, 'files/only-local.jpg', $otherHash);
             $this->candidate($db, $a, '/' . $a . '/files/remote-only.jpg', $smb, 'files/remote-only.jpg', $otherHash);
 
@@ -63,6 +66,11 @@ class ReviewNativeHomeFilterTest extends TestCase
             'path' => $q->createNamedParameter($relative),
             'path_hash' => $q->createNamedParameter(md5($relative)),
         ])->executeStatement();
+        $this->index($db, $owner, $path, $hash);
+    }
+
+    private function index(IDBConnection $db, string $owner, string $path, string $hash): void
+    {
         $q = $db->getQueryBuilder();
         $q->insert('duplicatefinder_finfo')->values([
             'owner' => $q->createNamedParameter($owner),
