@@ -56,16 +56,22 @@ class ReviewService
     {
         $item = [
             'id' => (int)$row['id'], 'candidateHash' => $row['file_hash'] ?? null, 'indexOwner' => $row['owner'], 'indexPath' => $row['path'],
-            'owner' => null, 'path' => null, 'nodeId' => null, 'storageId' => null,
+            'owner' => null, 'accessUser' => null, 'path' => null, 'nodeId' => null, 'storageId' => null,
             'etag' => null, 'size' => null, 'mtime' => null,
             'availability' => 'unavailable', 'integrity' => 'not_checked',
             'hashStatus' => 'indexed_unverified',
         ];
         try {
-            if (!$row['owner'] || !$this->users->userExists($row['owner'])) {
+            // Older index rows can retain the original owner while their path
+            // names a recipient mount. Resolve the route named by the path,
+            // then require Nextcloud to return that exact path. Preserve the
+            // stored owner separately for audit and later index decisions.
+            if (!preg_match('~\A/([^/]+)/files/(.+)\z~D', $row['path'], $match)) {
                 return $item;
             }
-            $folder = $this->root->getUserFolder($row['owner']);
+            $accessUser = $match[1];
+            if (!$this->users->userExists($accessUser)) return $item;
+            $folder = $this->root->getUserFolder($accessUser);
             $prefix = rtrim($folder->getPath(), '/') . '/';
             if (!str_starts_with($row['path'], $prefix)) {
                 return $item;
@@ -82,6 +88,7 @@ class ReviewService
             // original reference visible without suggesting a current identity.
             $metadata = [
                 'owner' => $node->getOwner() ? $node->getOwner()->getUID() : null,
+                'accessUser' => $accessUser,
                 'path' => $node->getPath(), 'nodeId' => $node->getId(),
                 'storageId' => $node->getStorage()->getId(), 'etag' => $node->getEtag(),
                 'size' => $node->getSize(), 'mtime' => $node->getMtime(),

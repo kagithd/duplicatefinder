@@ -97,7 +97,10 @@
 						<p v-if="nextMemberCursor !== null">{{ t('duplicatefinder', 'Other reference pages have not been checked for distinct file IDs.') }}</p>
 					<ol class="review__member-list">
 						<li v-for="member in members" :key="member.id" class="review__member">
-							<h3>{{ member.indexOwner || t('duplicatefinder', 'Unknown index owner') }}</h3>
+							<h3>{{ member.accessUser || member.indexOwner || t('duplicatefinder', 'Unknown index owner') }}</h3>
+							<p v-if="member.accessUser && member.accessUser !== member.indexOwner">
+								{{ t('duplicatefinder', 'Stored index user') }}: {{ member.indexOwner }} · {{ t('duplicatefinder', 'Resolved access path user') }}: {{ member.accessUser }}
+							</p>
 							<p class="review__path">{{ member.indexPath }}</p>
 							<p>{{ member.availability === 'available' ? t('duplicatefinder', 'Metadata accessible') : t('duplicatefinder', 'Unavailable — index reference retained') }} · {{ t('duplicatefinder', 'Integrity: Not checked') }}</p>
 							<p>{{ formatSize(member.size) }} · {{ t('duplicatefinder', 'Modified') }}: {{ formatTime(member.mtime) }}</p>
