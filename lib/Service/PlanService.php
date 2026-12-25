@@ -293,6 +293,32 @@ class PlanService {
         }
         return $this->mapper->revision($planId,$revision);
     }
+    /** Bounded current metadata observation; no file bytes, lock or action approval. */
+    public function currentStatus(string $planId,int $revision,int $cursor=0):?array {
+        $record=$this->revision($planId,$revision);
+        if($record===null) return null;
+        $members=$record['members']??[];
+        if(!is_array($members)||count($members)>100||$cursor<0||$cursor>count($members)) {
+            throw new \InvalidArgumentException('Invalid status page');
+        }
+        $head=$this->mapper->headRevision($planId);
+        if($head===null) throw new EvidenceConflictException('Plan head unavailable');
+        $items=[];
+        foreach(array_slice($members,$cursor,20) as $member) {
+            $ref=$member['appRef'];
+            $current=$this->review->reference($ref);
+            $hash=$this->index->candidateHash($ref);
+            $match=$current!==null && $hash===$record['hash']
+                && $this->canonical($current)===$this->canonical($member['observed']);
+            $items[]=['appRef'=>$ref,'action'=>$member['action'],
+                'status'=>$current===null?'missing':($match?'unchanged':'changed'),
+                'current'=>$current,'candidateHashMatches'=>$hash===$record['hash']];
+        }
+        $next=$cursor+count($items);
+        return ['planId'=>$planId,'revision'=>$revision,'headRevision'=>$head,
+            'isHead'=>$head===$revision,'scope'=>'current_metadata_only',
+            'executable'=>false,'items'=>$items,'nextCursor'=>$next<count($members)?$next:null];
+    }
     private function addRecordBytes(int &$total, int $additional): void
     {
         $total += $additional;

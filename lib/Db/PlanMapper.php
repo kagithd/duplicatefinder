@@ -81,6 +81,10 @@ class PlanMapper {
         $r=$this->row('df_plan_revisions',['plan_id'=>$planId,'revision'=>$revision]);
         return $r===null?null:json_decode($r['record_json'],true,512,JSON_THROW_ON_ERROR);
     }
+    public function headRevision(string $planId):?int {
+        $r=$this->row('df_review_plans',['plan_id'=>$planId]);
+        return $r===null?null:(int)$r['head_revision'];
+    }
     public function listing(int $cursor,int $limit):array {
         $q=$this->db->getQueryBuilder();
         $q->select('id','plan_id','head_revision','created_at','creator')->from('df_review_plans')->where($q->expr()->gt('id',$q->createNamedParameter($cursor,IQueryBuilder::PARAM_INT)))->orderBy('id','ASC')->setMaxResults($limit);

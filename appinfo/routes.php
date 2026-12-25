@@ -25,6 +25,7 @@ return [
        ['name' => 'plan#listing', 'url' => '/api/review/plans', 'verb' => 'GET'],
        ['name' => 'plan#append', 'url' => '/api/review/plans/{planId}/revisions', 'verb' => 'POST'],
        ['name' => 'plan#revision', 'url' => '/api/review/plans/{planId}/revisions/{revision}', 'verb' => 'GET'],
+       ['name' => 'plan#currentStatus', 'url' => '/api/review/plans/{planId}/revisions/{revision}/current-status', 'verb' => 'GET'],
        ['name' => 'plan#export', 'url' => '/api/review/plans/{planId}/revisions/{revision}/export', 'verb' => 'GET'],
 
        ['name' => 'check_job#create', 'url' => '/api/review/checks', 'verb' => 'POST'],

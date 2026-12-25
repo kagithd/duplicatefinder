@@ -124,9 +124,22 @@
 			<button type="button" :disabled="busy || decisions.length > 0" @click="editRevision">
 				{{ t('duplicatefinder', 'Edit as new revision') }}
 			</button>
+			<button type="button" data-check-current :disabled="busy" @click="loadCurrentStatus(0)">
+				{{ t('duplicatefinder', 'Check current metadata') }}
+			</button>
+			<section v-if="currentStatus" data-current-status :aria-label="t('duplicatefinder', 'Current metadata check')">
+				<h4>{{ t('duplicatefinder', 'Current metadata check') }}</h4>
+				<p>{{ t('duplicatefinder', 'This check reads metadata only. It does not read current file bytes, lock files or authorize removal.') }}</p>
+				<p>{{ currentStatus.isHead ? t('duplicatefinder', 'This is the current proposal revision.') : t('duplicatefinder', 'A newer proposal revision exists.') }}</p>
+				<ul><li v-for="item in currentStatus.items" :key="item.appRef">
+					{{ item.appRef }} · {{ currentStatusLabel(item.status) }} · {{ t('duplicatefinder', 'Indexed group hash') }}: {{ item.candidateHashMatches ? t('duplicatefinder', 'unchanged') : t('duplicatefinder', 'changed') }}
+					<span v-if="item.status === 'changed' && item.current"> · {{ item.current.accessUser || item.current.owner || '—' }} · {{ item.current.path || item.current.indexPath || '—' }}</span>
+				</li></ul>
+				<button v-if="currentStatus.nextCursor !== null" type="button" :disabled="busy" @click="loadCurrentStatus(currentStatus.nextCursor)">{{ t('duplicatefinder', 'Check next references') }}</button>
+			</section>
 			<section data-saved-summary :aria-label="t('duplicatefinder', 'Saved decisions')">
 				<p>{{ t('duplicatefinder', 'Saved decisions') }} · {{ t('duplicatefinder', 'Keep') }}: {{ countAction('keep') }} · {{ t('duplicatefinder', 'Propose removal') }}: {{ countAction('remove') }} · {{ t('duplicatefinder', 'Exclude from proposal') }}: {{ countAction('exclude') }}</p>
-				<p><strong>{{ t('duplicatefinder', 'Historical record only. Current file revisions and indexed hashes have not been rechecked. No execution authorization.') }}</strong></p>
+				<p><strong>{{ t('duplicatefinder', 'The saved proposal is historical. A metadata check above is a separate observation; current bytes and file format are not checked here. No execution authorization.') }}</strong></p>
 				<p>{{ t('duplicatefinder', 'Sharing consequences have not been fully determined. Multiple references may point to the same physical file; counts do not represent recoverable space.') }}</p>
 				<p>{{ t('duplicatefinder', 'Proposal note') }}: {{ record.note || '—' }}</p>
 				<p>{{ t('duplicatefinder', 'Group hash') }}: <code>{{ record.hash }}</code></p>
@@ -221,11 +234,27 @@ export default {
 	components: { ReviewPreview, ReviewShares },
 	props: { hash: { type: String, default: '' } },
 	data() {
-		return { contentPages: {}, selectedContent: {}, decisions: [], draftHash: '', note: '', predecessor: null, planId: null, signature: '', retryKey: '', busy: false, error: '', saved: false, plans: [], nextCursor: null, record: null, revisionInput: 1 }
+		return { contentPages: {}, selectedContent: {}, decisions: [], draftHash: '', note: '', predecessor: null, planId: null, signature: '', retryKey: '', busy: false, error: '', saved: false, plans: [], nextCursor: null, record: null, revisionInput: 1, currentStatus: null }
 	},
 	mounted() { window.addEventListener('beforeunload', this.guardUnload) },
 	beforeDestroy() { window.removeEventListener('beforeunload', this.guardUnload) },
     methods: {
+        currentStatusLabel(status) {
+            return this.t('duplicatefinder', status === 'unchanged' ? 'Saved metadata still matches' : status === 'missing' ? 'Reference missing' : 'Saved metadata changed')
+        },
+        async loadCurrentStatus(cursor) {
+            if (this.busy || !this.record) return
+            const { planId, revision } = this.record
+            this.busy = true; this.error = ''
+            if (cursor === 0) this.currentStatus = null
+            try {
+                const url = '/apps/duplicatefinder/api/review/plans/' + encodeURIComponent(planId) + '/revisions/' + encodeURIComponent(revision) + '/current-status'
+                const { data } = await axios.get(generateUrl(url), { params: { cursor } })
+                if (this.record.planId !== planId || this.record.revision !== revision || data.planId !== planId || data.revision !== revision) throw new Error('Revision changed')
+                this.currentStatus = cursor === 0 ? data : { ...data, items: [...(this.currentStatus?.items || []), ...data.items] }
+            } catch (error) { this.error = this.t('duplicatefinder', 'Current metadata check failed. The saved proposal was not changed.') }
+            finally { this.busy = false }
+        },
         consequences(member) {
             const keeper = (this.record?.members || []).find(candidate => candidate.appRef === member.keepRef && candidate.action === 'keep' && candidate.appRef !== member.appRef) || null
             const routes = holder => {
@@ -448,7 +477,7 @@ export default {
 			try {
 				const url = '/apps/duplicatefinder/api/review/plans' + (this.planId === null ? '' : '/' + encodeURIComponent(this.planId) + '/revisions')
 				const { data } = await axios.post(generateUrl(url), { payload: body })
-				this.record = data; this.revisionInput = data.revision; this.saved = true
+				this.record = data; this.revisionInput = data.revision; this.currentStatus = null; this.saved = true
 			} catch (error) {
 				this.error = this.t('duplicatefinder', error.response?.status === 409 ? 'Conflict: file metadata, selected sharing or membership pages or the predecessor revision changed. The draft remains unchanged. Review the conflict before trying again.' : 'Proposal could not be saved. The draft remains available for retry.')
 			} finally { this.busy = false }
@@ -459,7 +488,7 @@ export default {
 		},
 		async openRevision(planId, revision) {
 			this.busy = true; this.error = ''
-			try { const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/plans/' + encodeURIComponent(planId) + '/revisions/' + encodeURIComponent(revision))); this.record = data; this.revisionInput = data.revision } catch (error) { this.error = this.t('duplicatefinder', 'Saved revision could not be loaded.') } finally { this.busy = false }
+			try { const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/plans/' + encodeURIComponent(planId) + '/revisions/' + encodeURIComponent(revision))); this.record = data; this.revisionInput = data.revision; this.currentStatus = null } catch (error) { this.error = this.t('duplicatefinder', 'Saved revision could not be loaded.') } finally { this.busy = false }
 		},
 		editRevision() {
             this.contentPages = {}; this.selectedContent = {}

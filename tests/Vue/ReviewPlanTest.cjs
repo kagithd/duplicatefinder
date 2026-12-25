@@ -13,6 +13,23 @@ function component(axios) {
  for(const [k,v] of Object.entries(c.methods)) vm[k]=v.bind(vm)
  return vm
 }
+test('current status loads bounded pages for the exact saved revision', async()=>{
+ const calls=[]
+ const vm=component({get:async(url,options)=>{
+  calls.push([url,options.params.cursor])
+  return {data:{planId:'p',revision:3,headRevision:3,isHead:true,executable:false,
+   items:[{appRef:options.params.cursor+1,status:options.params.cursor?'changed':'unchanged',candidateHashMatches:true}],
+   nextCursor:options.params.cursor?null:20}}
+ }})
+ vm.record={planId:'p',revision:3}
+ await vm.loadCurrentStatus(0)
+ await vm.loadCurrentStatus(20)
+ assert.deepEqual(vm.currentStatus.items.map(x=>x.appRef),[1,21])
+ assert.equal(vm.currentStatus.nextCursor,null)
+ assert.equal(vm.currentStatus.executable,false)
+ assert.deepEqual(calls.map(x=>x[1]),[0,20])
+ assert.equal(vm.currentStatusLabel('changed'),'Saved metadata changed')
+})
 test('captures explicit references across pages and preserves metadata and retry identity', async()=>{
  const calls=[]
  const vm=component({post:async(u,p)=>{calls.push(JSON.parse(JSON.stringify(p.payload)));throw {response:{status:409}}}})

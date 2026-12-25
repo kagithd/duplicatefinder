@@ -46,6 +46,9 @@ class PlanController extends Controller {
     public function revision(string $planId,int $revision):DataResponse {
         return $this->respond(fn()=> $this->service->revision($planId,$revision));
     }
+    public function currentStatus(string $planId,int $revision,int $cursor=0):DataResponse {
+        return $this->respond(fn()=> $this->service->currentStatus($planId,$revision,$cursor));
+    }
     public function export(string $planId,int $revision):DataResponse {
         return $this->respond(fn()=> $this->service->revision($planId,$revision));
     }

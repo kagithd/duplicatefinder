@@ -9,6 +9,49 @@ use OCA\DuplicateFinder\Db\ReviewMapper;
 use OCA\DuplicateFinder\Exception\EvidenceConflictException;
 use PHPUnit\Framework\TestCase;
 class PlanServiceTest extends TestCase  {
+    public function testCurrentStatusComparesExactSavedMetadataAndHeadWithoutFileAction(): void {
+        [$service,$mapper,$payload]=$this->fixture();
+        $record=['hash'=>str_repeat('a',64),'members'=>[['appRef'=>1,'action'=>'keep','observed'=>$payload['members'][0]['expected']]]];
+        $mapper->method('revision')->willReturn($record);
+        $mapper->method('headRevision')->willReturn(3);
+        $status=$service->currentStatus(str_repeat('b',32),2);
+        $this->assertFalse($status['executable']);
+        $this->assertFalse($status['isHead']);
+        $this->assertSame(3,$status['headRevision']);
+        $this->assertSame('unchanged',$status['items'][0]['status']);
+        $this->assertNull($status['nextCursor']);
+        $record['members'][0]['observed']['etag']='old';
+        $mapper2=$this->createMock(PlanMapper::class);
+        $mapper2->method('revision')->willReturn($record);
+        $mapper2->method('headRevision')->willReturn(2);
+        $review=$this->createMock(ReviewService::class);
+        $review->method('reference')->willReturn($payload['members'][0]['expected']);
+        $index=$this->createMock(ReviewMapper::class);
+        $index->method('candidateHash')->willReturn(str_repeat('a',64));
+        $changed=new PlanService($mapper2,$review,$index,$this->createMock(EvidenceService::class),
+            $this->createMock(\OCA\DuplicateFinder\Service\PreviewArtifactService::class),
+            $this->createMock(PlanShareService::class),$this->createMock(\OCA\DuplicateFinder\Service\DetailArtifactService::class),
+            $this->createMock(\OCA\DuplicateFinder\Service\PlanGroupService::class),
+            $this->createMock(\OCA\DuplicateFinder\Service\ContentEvidenceService::class));
+        $this->assertSame('changed',$changed->currentStatus(str_repeat('b',32),2)['items'][0]['status']);
+    }
+    public function testCurrentStatusLimitsOneRequestToTwentyReferences(): void {
+        [$service,$mapper,$payload]=$this->fixture();
+        $observed=$payload['members'][0]['expected'];
+        $record=['hash'=>str_repeat('a',64),'members'=>[]];
+        for($ref=1;$ref<=21;$ref++) {
+            $record['members'][]=['appRef'=>$ref,'action'=>'exclude',
+                'observed'=>array_merge($observed,['id'=>$ref,'nodeId'=>$ref+3])];
+        }
+        $mapper->method('revision')->willReturn($record);
+        $mapper->method('headRevision')->willReturn(1);
+        $first=$service->currentStatus(str_repeat('b',32),1);
+        $this->assertCount(20,$first['items']);
+        $this->assertSame(20,$first['nextCursor']);
+        $last=$service->currentStatus(str_repeat('b',32),1,20);
+        $this->assertCount(1,$last['items']);
+        $this->assertNull($last['nextCursor']);
+    }
     private function fixture(array $overrides = [], bool $alias = false, ?string $candidate = null, ?EvidenceService $evidence = null, ?\OCA\DuplicateFinder\Service\PreviewArtifactService $previews = null, ?PlanShareService $sharing = null, ?\OCA\DuplicateFinder\Service\DetailArtifactService $details = null, ?\OCA\DuplicateFinder\Service\PlanGroupService $groups = null, ?\OCA\DuplicateFinder\Service\ContentEvidenceService $content = null): array  {
         $r=['id'=>1,'indexOwner'=>'alice','indexPath'=>'/alice/files/a','owner'=>'alice','path'=>'/alice/files/a','storageId'=>'home::alice','nodeId'=>4,'etag'=>'v1','size'=>12,'mtime'=>100,'availability'=>'available','candidateHash'=>str_repeat('a',64)];
         $r = array_merge($r, $overrides);
