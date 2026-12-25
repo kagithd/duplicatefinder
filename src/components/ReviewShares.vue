@@ -106,7 +106,13 @@ export default {
 				if (data.appRef !== ref || data.type !== type || data.anchor?.depth !== depth || !Array.isArray(data.items) || data.items.length > 25) throw new Error('Invalid share page')
 				this.page = data; this.pageOffset = offset
 			} catch (error) {
-				if (generation === this.requestId) this.error = this.t('duplicatefinder', 'Sharing details could not be loaded. Any displayed page is the previous observation. Retry explicitly.')
+				if (generation === this.requestId) {
+					if (error?.response?.status === 422 && error.response?.data?.error === 'share_provider_not_qualified') {
+						this.error = this.t('duplicatefinder', 'Group folders or other ownerless mounts cannot be inspected by this share view. Access routes remain unverified.')
+					} else {
+						this.error = this.t('duplicatefinder', 'Sharing details could not be loaded. Any displayed page is the previous observation. Retry explicitly.')
+					}
+				}
 			} finally { if (generation === this.requestId) this.busy = false }
 		},
 	},

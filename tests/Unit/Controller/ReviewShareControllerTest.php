@@ -3,6 +3,7 @@ namespace OCA\DuplicateFinder\Tests\Unit\Controller;
 use OCA\DuplicateFinder\Controller\ReviewShareController;
 use OCA\DuplicateFinder\Service\ReviewShareService;
 use OCA\DuplicateFinder\Exception\EvidenceConflictException;
+use OCA\DuplicateFinder\Exception\ShareProviderNotQualifiedException;
 use OCP\{IRequest,IUserSession,IGroupManager,IUser};
 use PHPUnit\Framework\TestCase;
 class ReviewShareControllerTest extends TestCase {
@@ -20,6 +21,13 @@ class ReviewShareControllerTest extends TestCase {
         $s=$this->createMock(ReviewShareService::class); $s->expects($this->once())->method('page')->with(7,2,1,10,5)->willReturn(['items'=>[],'complete'=>false]);
         $r=$this->controller($s,true)->page(7,2,1,10,5);
         $this->assertSame(200,$r->getStatus()); $this->assertFalse($r->getData()['complete']);
+    }
+    public function testOwnerlessProviderHasSpecificSafeStatus(): void {
+        $s=$this->createMock(ReviewShareService::class);
+        $s->method('page')->willThrowException(new ShareProviderNotQualifiedException('private-token'));
+        $r=$this->controller($s,true)->page(1);
+        $this->assertSame(422,$r->getStatus());
+        $this->assertSame(['error'=>'share_provider_not_qualified'],$r->getData());
     }
     /** @dataProvider failures */
     public function testFailuresNeverExposeInternalMessages(\Throwable $failure,int $status): void {

@@ -7,6 +7,7 @@ use OCP\Files\Mount\IShareOwnerlessMount;
 use OCP\Share\IManager;
 use OCP\Share\IShare;
 use OCA\DuplicateFinder\Exception\EvidenceConflictException;
+use OCA\DuplicateFinder\Exception\ShareProviderNotQualifiedException;
 
 /** Explicit, bounded observations; never authorizes actions or expands groups. */
 class ReviewShareService {
@@ -41,7 +42,7 @@ class ReviewShareService {
                 throw new EvidenceConflictException('Anchor escaped user root');
             }
         }
-        if ($anchor->getMountPoint() instanceof IShareOwnerlessMount) throw new \RuntimeException('Unbounded ownerless provider is not supported');
+        if ($anchor->getMountPoint() instanceof IShareOwnerlessMount) throw new ShareProviderNotQualifiedException('Ownerless provider is not qualified');
         // onlyValid=false prevents Manager::checkShare() from deleting expired shares.
         $rows = $this->shares->getSharesBy($observed['owner'], $type, $anchor, true, $limit + 1, $offset, false);
         if (count($rows) > $limit + 1) throw new \RuntimeException('Provider ignored page limit');

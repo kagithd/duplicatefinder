@@ -76,3 +76,12 @@ test('membership failure clears selection and rejects foreign share responses',a
  const events=[];vm.$on('group-selected',x=>events.push(x));vm.selectGroup();assert.equal(events.length,0)
  vm.$destroy();vm.$el.remove()
 })
+
+test('ownerless provider shows a specific warning without exposing server details', async () => {
+ const vm=mount(async()=>{throw {response:{status:422,data:{error:'share_provider_not_qualified',detail:'private-token'}}}})
+ await vm.load(0,0);await tick()
+ assert.match(vm.$el.textContent,/Group folders or other ownerless mounts cannot be inspected/)
+ assert.doesNotMatch(vm.$el.textContent,/private-token/)
+ assert.equal(vm.page,null)
+ vm.$destroy();vm.$el.remove()
+})
