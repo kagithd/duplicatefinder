@@ -44,6 +44,28 @@ function mount(get, post = async () => { throw new Error("unexpected mutation") 
 }
 function dispose(vm) { vm.$destroy(); vm.$el.remove() }
 
+test('review opens on duplicate selection and keeps worker and reports collapsed below decisions', async () => {
+    const vm = mount(async () => ({ data: { items: [], nextCursor: null } }))
+    await tick()
+    const root = vm.$el
+    const steps = root.querySelector('.review__steps')
+    const filters = root.querySelector('.review__filters')
+    const groups = root.querySelector('.review__columns')
+    const checks = root.querySelector('.review-checks')
+    const plan = root.querySelector('.review-plan')
+    const operations = root.querySelector('.review__operations')
+    assert.ok(steps && filters && groups && checks && plan && operations)
+    assert.ok(root.compareDocumentPosition(filters) & 16)
+    assert.ok(filters.compareDocumentPosition(groups) & 4)
+    assert.ok(groups.compareDocumentPosition(checks) & 4)
+    assert.ok(checks.compareDocumentPosition(plan) & 4)
+    assert.ok(plan.compareDocumentPosition(operations) & 4)
+    assert.equal(operations.open, false)
+    assert.ok(operations.querySelector('.action-reports'))
+    assert.equal(steps.querySelector('a[href="#plan-heading"]')?.textContent.includes('Decision proposal'), true)
+    dispose(vm)
+})
+
 test('native scope is the default for group and member requests; all-storage search is explicit', async () => {
     const calls = []
     const vm = mount(async (url, options) => {

@@ -4,8 +4,11 @@
 			<h1>{{ t('duplicatefinder', 'Administrative duplicate review') }}</h1>
 			<p>{{ t('duplicatefinder', 'Read-only review of indexed SHA-256 candidates across users. Stored hashes have not been rechecked. Reference counts do not establish physical copies or file integrity.') }}</p>
 		</header>
-		<ReviewWorker />
-		<ReviewActionReports />
+		<nav class="review__steps" :aria-label="t('duplicatefinder', 'Review steps')">
+			<a href="#review-groups-heading">1. {{ t('duplicatefinder', 'Indexed groups') }}</a>
+			<a href="#checks-heading">2. {{ t('duplicatefinder', 'Original checks') }}</a>
+			<a href="#plan-heading">3. {{ t('duplicatefinder', 'Decision proposal') }}</a>
+		</nav>
 		<form class="review__filters" @submit.prevent="applyFilters">
             <label>{{ t('duplicatefinder', 'Storage scope') }}
                 <select v-model="filterStorage" data-storage-scope>
@@ -194,15 +197,20 @@
 				</template>
 			</section>
 		</div>
-		<ReviewComparison ref="comparison" />
 		<ReviewChecks ref="checks" @assessed-detail="assessDetail" :visible-refs="members.map(member => member.id)" @load-evidence="loadEvidence({ id: $event })" />
+		<ReviewComparison ref="comparison" />
+		<ReviewPlan ref="plan" :hash="selectedHash" />
 		<p v-if="referenceLoading" role="status">{{ t('duplicatefinder', 'Loading current reference') }}</p>
         <p v-if="referenceError" role="alert">{{ referenceError }}</p>
         <p v-if="openedReference">{{ t('duplicatefinder', 'Opened from a file search. This group is independent of the group list filters.') }} {{ openedReference }}</p>
 		<p v-if="appliedStorage === 'native'">{{ t('duplicatefinder', 'Historical evidence and missing-finding searches cover all storage locations. Select all storage locations to use them.') }}</p>
         <ReviewMissingFindings v-if="appliedStorage === 'all'" :opening="referenceLoading" @open-reference="openEvidenceReference" />
-		<ReviewEvidenceSearch v-if="appliedStorage === 'all'" :opening="referenceLoading" @open-reference="openEvidenceReference" />
-		<ReviewPlan ref="plan" :hash="selectedHash" />
+        <ReviewEvidenceSearch v-if="appliedStorage === 'all'" :opening="referenceLoading" @open-reference="openEvidenceReference" />
+		<details class="review__operations">
+			<summary>{{ t('duplicatefinder', 'Worker and saved action reports') }}</summary>
+			<ReviewWorker />
+			<ReviewActionReports />
+		</details>
 	</main>
 </template>
 
@@ -424,6 +432,11 @@ export default {
 
 <style scoped>
 .review h2 { scroll-margin-top: calc(var(--header-height, 50px) + 16px); }
+.review__steps { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.review__steps a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--border-radius); }
+.review__steps a:focus-visible { outline: 2px solid var(--color-primary-element); outline-offset: 2px; }
+.review__operations { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--color-border); }
+.review__operations > summary { cursor: pointer; min-height: 44px; font-weight: 600; }
 .review__filters { padding: 16px; border-bottom: 1px solid var(--color-border); }
 .review__filters label { display: block; margin: 8px 0; }
 .review__filters input { display: block; width: min(100%, 650px); }

@@ -695,6 +695,8 @@
     "HEIC, RAW & bursts ({count}, {size})" : "HEIC, RAW & Serienbilder ({count}, {size})",
     "Pro Format Preview" : "Pro-Format-Vorschau",
     "Video & Audio ({count}, {size})" : "Video & Audio ({count}, {size})",
-    "{count} PDF/Office, HEIC/RAW, Video & Archive files ({size}) on your Nextcloud can be analyzed for near-duplicates with Duplicate Finder Pro." : "{count} PDF/Office-, HEIC/RAW-, Video- und Archivdateien ({size}) auf Ihrer Nextcloud können mit Duplicate Finder Pro auf ähnliche Duplikate analysiert werden."
+    "{count} PDF/Office, HEIC/RAW, Video & Archive files ({size}) on your Nextcloud can be analyzed for near-duplicates with Duplicate Finder Pro." : "{count} PDF/Office-, HEIC/RAW-, Video- und Archivdateien ({size}) auf Ihrer Nextcloud können mit Duplicate Finder Pro auf ähnliche Duplikate analysiert werden.",
+    "Review steps" : "Prüfschritte",
+    "Worker and saved action reports" : "Worker und gespeicherte Aktionsberichte"
 },"pluralForm" :"nplurals=2; plural=(n != 1);"
 }

@@ -795,6 +795,8 @@ OC.L10N.register(
     "Saved revision could not be loaded." : "Gespeicherte Revision konnte nicht geladen werden.",
     "JSON export could not be downloaded." : "JSON-Export konnte nicht heruntergeladen werden.",
     "Administrative duplicate review" : "Dublettenprüfung für alle Benutzer",
+    "Review steps" : "Prüfschritte",
+    "Worker and saved action reports" : "Worker und gespeicherte Aktionsberichte",
     "Read-only review of indexed SHA-256 candidates across users. Stored hashes have not been rechecked. Reference counts do not establish physical copies or file integrity." : "Benutzerübergreifende Prüfung der gespeicherten SHA-256-Treffer. Die Hashwerte wurden noch nicht erneut geprüft. Die Anzahl der Fundstellen bestätigt weder zusätzliche physische Kopien noch die Dateiintegrität.",
     "Indexed groups" : "Dublettengruppen im Index",
     "Loading groups…" : "Gruppen werden geladen …",
