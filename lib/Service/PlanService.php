@@ -340,9 +340,11 @@ class PlanService {
                 throw new EvidenceConflictException('Selected file metadata changed');
             }
         }
-        $identity=static fn(array $item):?string => ($item['availability']??null)==='available'
-            && isset($item['storageId'],$item['nodeId'])
-            ? $item['storageId'].':'.$item['nodeId'] : null;
+        // Nextcloud filecache.fileid is global. Recipient mounts can expose the
+        // same file ID through a different virtual storage ID.
+        $identity=static fn(array $item):?int => ($item['availability']??null)==='available'
+            && is_int($item['nodeId']??null) && $item['nodeId']>0
+            ? $item['nodeId'] : null;
         $sourceId=$identity($source['observed']);
         $keptId=$identity($kept['observed']);
         if($sourceId===null||$keptId===null||$sourceId===$keptId) {

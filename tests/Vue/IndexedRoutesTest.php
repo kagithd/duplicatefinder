@@ -50,8 +50,8 @@ $plans->record = ['hash'=>$hash, 'members'=>[
 $index = new RouteIndexMapper(); $index->hash = $hash;
 $review = new RouteReviewService(); $review->refs = [1=>$source, 2=>$kept];
 $review->page = ['items'=>[
-    ['id'=>11, 'storageId'=>'home::a', 'nodeId'=>10, 'availability'=>'available', 'accessUser'=>'c', 'path'=>'/c/files/shared'],
-    ['id'=>12, 'storageId'=>'home::b', 'nodeId'=>20, 'availability'=>'available', 'accessUser'=>'b', 'path'=>'/b/files/original'],
+    ['id'=>11, 'storageId'=>'shared::/team-a', 'nodeId'=>10, 'availability'=>'available', 'accessUser'=>'c', 'path'=>'/c/files/shared'],
+    ['id'=>12, 'storageId'=>'shared::/team-b', 'nodeId'=>20, 'availability'=>'available', 'accessUser'=>'b', 'path'=>'/b/files/original'],
     ['id'=>13, 'storageId'=>'home::d', 'nodeId'=>30, 'availability'=>'available', 'accessUser'=>'d', 'path'=>'/d/files/third'],
     ['id'=>14, 'storageId'=>null, 'nodeId'=>null, 'availability'=>'unavailable', 'indexPath'=>'/e/files/gone'],
 ], 'nextCursor'=>14];
