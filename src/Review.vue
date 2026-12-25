@@ -18,6 +18,9 @@
 				<h2 id="review-groups-heading">
 					{{ t('duplicatefinder', 'Indexed groups') }}
 				</h2>
+				<label><input v-model="showIndependentOnly" type="checkbox" data-independent-only>
+					{{ t('duplicatefinder', 'Show only groups with multiple file IDs on this page') }}
+				</label>
 				<p v-if="groupsLoading" role="status">
 					{{ t('duplicatefinder', 'Loading groups…') }}
 				</p>
@@ -27,11 +30,11 @@
 						{{ t('duplicatefinder', 'Retry') }}
 					</button>
 				</div>
-				<p v-else-if="!groups.length">
-					{{ t('duplicatefinder', 'No indexed groups on this page.') }}
+				<p v-else-if="!visibleGroups.length">
+					{{ showIndependentOnly ? t('duplicatefinder', 'No resolved independent copies on this page; continue to the next page or disable the page filter.') : t('duplicatefinder', 'No indexed groups on this page.') }}
 				</p>
 				<ul v-else class="review__group-list">
-					<li v-for="group in groups" :key="group.hash">
+					<li v-for="group in visibleGroups" :key="group.hash">
 						<button type="button"
 							data-group
 							class="review__group"
@@ -39,6 +42,13 @@
 							@click="selectGroup(group.hash)">
 							<strong>{{ sampleName(group.samplePath) }}</strong>
 							<span>{{ group.referenceCount }} {{ t('duplicatefinder', 'references') }}</span>
+							<span v-if="group.fileIdentities && group.fileIdentities.status === 'multiple'" data-group-multiple>
+								{{ group.fileIdentities.distinct }} {{ t('duplicatefinder', 'distinct file IDs in current metadata') }}
+							</span>
+							<span v-else-if="group.fileIdentities && group.fileIdentities.status === 'same'" data-group-same>
+								{{ t('duplicatefinder', 'One file ID through multiple paths') }}
+							</span>
+							<span v-else data-group-unknown>{{ t('duplicatefinder', 'File identities not fully resolved') }}</span>
 							<span class="review__sample-path">{{ t('duplicatefinder', 'Indexed example') }}: {{ group.samplePath }}</span>
 						</button>
 					</li>
@@ -202,7 +212,7 @@ export default {
 	data() {
 		return {
 			filterOwner: '', filterFolder: '', appliedOwner: '', appliedFolder: '',
-			groups: [],
+			groups: [], showIndependentOnly: false,
 			members: [],
 			selectedHash: '',
 			groupCursor: '',
@@ -230,6 +240,11 @@ export default {
 		this.memberRequest++
 	},
 	computed: {
+		visibleGroups() {
+			return this.showIndependentOnly
+				? this.groups.filter(group => group.fileIdentities?.status === 'multiple')
+				: this.groups
+		},
 		fileIdentitySummary() {
 			const resolved = this.members.filter(member => member.availability === 'available'
 				&& Number.isInteger(member.nodeId) && member.nodeId > 0)
