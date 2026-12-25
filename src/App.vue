@@ -1014,7 +1014,7 @@ export default {
 				'keep-oldest': t('duplicatefinder', 'Keep oldest copy in active group'),
 				'keep-newest': t('duplicatefinder', 'Keep newest copy in active group'),
 				'keep-shortest-path': t('duplicatefinder', 'Keep shortest path copy in active group'),
-				'select-duplicate-copies': t('duplicatefinder', 'Select safe duplicate copies (keep oldest)'),
+				'select-duplicate-copies': t('duplicatefinder', 'Select copies using the oldest modification date'),
 				'clear-selection': t('duplicatefinder', 'Clear current selection'),
 				'copy-group-hash': t('duplicatefinder', 'Copy active group hash'),
 				'export-csv-report': t('duplicatefinder', 'Export current duplicate report (CSV)'),

@@ -2912,14 +2912,14 @@ describe('Cycle 105: keyboard shortcut a (select-duplicate-copies)', () => {
 			await settle()
 			assert.deepEqual(detailsVm.selectedFiles, [])
 
-			// 3. ? help <dialog> documents a ("Select safe duplicate copies (keep oldest)") and blocks a while open
+			// 3. ? help <dialog> documents a and blocks it while open
 			window.dispatchEvent(new window.KeyboardEvent('keydown', { key: '?', shiftKey: true, bubbles: true, cancelable: true }))
 			await settle()
 			const helpDialog = vm.$el.querySelector('dialog.shortcuts-dialog')
 			assert.equal(helpDialog.open, true)
 			const kbdLabels = Array.from(helpDialog.querySelectorAll('kbd.shortcuts-dialog__kbd')).map(el => el.textContent.trim())
 			assert.ok(kbdLabels.includes('a'), 'help dialog documents a shortcut')
-			assert.ok(helpDialog.textContent.includes('Select safe duplicate copies (keep oldest)'))
+			assert.ok(helpDialog.textContent.includes('Select copies using the oldest modification date'))
 
 			window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }))
 			await settle()

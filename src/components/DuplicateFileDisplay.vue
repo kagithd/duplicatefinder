@@ -130,8 +130,8 @@
       <span v-if="file.isInOriginFolder" class="file-status-badge is-protected">
         {{ t('duplicatefinder', 'Protected') }}
       </span>
-      <span v-else-if="index === 0" class="file-status-badge is-original">
-        {{ t('duplicatefinder', 'Original') }}
+      <span v-else-if="index === 0" class="file-status-badge is-first-listed">
+        {{ t('duplicatefinder', 'First listed') }}
       </span>
       <span v-else class="file-status-badge is-duplicate">
         {{ t('duplicatefinder', 'Duplicate') }}
@@ -646,8 +646,8 @@ export default {
   line-height: 1.2;
 }
 
-.file-status-badge.is-original {
-  color: #4caf50;
+.file-status-badge.is-first-listed {
+  color: var(--color-main-text);
 }
 
 .file-status-badge.is-duplicate {

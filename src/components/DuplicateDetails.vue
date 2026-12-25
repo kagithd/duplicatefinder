@@ -116,7 +116,7 @@
                   <polyline points="9 11 12 14 22 4"></polyline>
                   <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
                 </svg>
-                <span>{{ t('duplicatefinder', 'Select All') }}</span>
+                <span>{{ selectionScopeLabel }}</span>
               </button>
 
               <button
@@ -221,6 +221,8 @@
                 <span>{{ ruleOption.label }}</span>
               </button>
             </div>
+
+            <p class="selection-rule-note">{{ t('duplicatefinder', 'Selection rules use file order and metadata only. Check file contents before deleting.') }}</p>
 
             <div
               v-if="deletionSafetyPlan.selectedCount > 0 || selectedFiles.length > 0"
@@ -358,8 +360,8 @@
                   :checked="isAllFilesSelected"
                   :indeterminate.prop="isSomeFilesSelected"
                   :disabled="defaultSelectAllTargetFiles.length === 0"
-                  :title="t('duplicatefinder', 'Select All')"
-                  :aria-label="t('duplicatefinder', 'Select All')"
+                  :title="selectionScopeLabel"
+                  :aria-label="selectionScopeLabel"
                   @change="toggleSelectAllFromHeader"
                 />
               </div>
@@ -554,6 +556,12 @@ export default {
     }
   },
   computed: {
+    selectionScopeLabel() {
+      const files = this.duplicate && this.duplicate.files;
+      return Array.isArray(files) && files.some(file => file.isInOriginFolder)
+        ? t('duplicatefinder', 'Select all unprotected copies')
+        : t('duplicatefinder', 'Select all except the first listed copy');
+    },
     keepRuleOptions() {
       return [
         { id: 'oldest', label: t('duplicatefinder', 'Keep oldest') },
@@ -1263,6 +1271,13 @@ export default {
   padding-block-start: 10px;
   border-block-start: 1px solid var(--color-border);
   box-sizing: border-box;
+}
+
+.selection-rule-note {
+  inline-size: 100%;
+  margin: 0;
+  color: var(--color-text-maxcontrast);
+  font-size: 0.82rem;
 }
 
 .keep-rules-label {
