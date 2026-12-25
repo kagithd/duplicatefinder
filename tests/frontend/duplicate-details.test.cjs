@@ -135,7 +135,8 @@ test('a checkbox selects and unselects exactly one file', async () => {
 test('a file that was unticked after "Select All" is not deleted by "Delete Selected"', async () => {
 	const { vm, calls } = mount(group({ withIds: false }))
 
-	button(vm, 'Select All').click()
+	assert.equal(button(vm, 'Select all except the first listed copy').disabled, false)
+	button(vm, 'Select all except the first listed copy').click()
 	await settle()
 	assert.deepEqual(selectedPaths(vm), [path('b', 'photo-one-copy.jpg'), path('c', 'photo-one-bis.jpg')])
 
@@ -337,7 +338,10 @@ test('detail view visual refresh renders table header, per-file size and status 
 	assert.ok(groupTitle.textContent.includes('frame.png'))
 
 	const statusBadges = rows(vm).map(row => row.querySelector('.file-status-badge').textContent.trim())
-	assert.deepEqual(statusBadges, ['Original', 'Duplicate', 'Protected'])
+	assert.deepEqual(statusBadges, ['First listed', 'Duplicate', 'Protected'])
+	assert.equal(button(vm, 'Select all unprotected copies').disabled, false)
+	assert.equal(header.querySelector('.file-header-checkbox').getAttribute('aria-label'), 'Select all unprotected copies')
+	assert.match(vm.$el.querySelector('.selection-rule-note').textContent, /metadata only.*before deleting/)
 
 	const sizes = rows(vm).map(row => row.querySelector('.file-size-value').textContent.trim())
 	assert.deepEqual(sizes, ['9000 B', '9000 B', '9000 B'])
@@ -373,12 +377,12 @@ test('detail view visual refresh renders table header, per-file size and status 
 	assert.deepEqual(selectedPaths(vm), [])
 
 	// Clicking the Select All toolbar button a second time also toggles selection off
-	button(vm, 'Select All').click()
+	button(vm, 'Select all unprotected copies').click()
 	await settle()
 	assert.equal(headerCheckbox.checked, true)
 	assert.deepEqual(selectedPaths(vm), [path('a', 'frame.png'), path('b', 'frame.png')])
 
-	button(vm, 'Select All').click()
+	button(vm, 'Select all unprotected copies').click()
 	await settle()
 	assert.equal(headerCheckbox.checked, false)
 	assert.deepEqual(selectedPaths(vm), [])
@@ -397,7 +401,9 @@ test('German localization files include Size, Actions, Name & Path, and table UI
 		assert.equal(tr['Name & Path'], 'Name & Pfad')
 		assert.equal(tr['Preview'], 'Vorschau')
 		assert.equal(tr['Status'], 'Status')
-		assert.equal(tr['Original'], 'Original')
+		assert.equal(tr['First listed'], 'Zuerst angezeigt')
+		assert.equal(tr['Select all unprotected copies'], 'Alle ungeschützten Kopien auswählen')
+		assert.equal(tr['Select all except the first listed copy'], 'Alle außer der zuerst angezeigten Kopie auswählen')
 		assert.equal(tr['Duplicate'], 'Duplikat')
 
 		const jsText = fs.readFileSync(pathMod.join(root, 'l10n', `${locale}.js`), 'utf8')
