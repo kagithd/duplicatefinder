@@ -10,6 +10,7 @@
   "license": "agpl",
   "private": true,
   "scripts": {
+    "test:review": "node --test tests/Vue/ReviewComparisonTest.cjs tests/Vue/ReviewMissingFindingsTest.cjs tests/Vue/ReviewEvidenceSearchTest.cjs tests/Vue/ReviewRenderTest.cjs tests/Vue/ReviewPlanTest.cjs tests/Vue/ReviewPreviewTest.cjs tests/Vue/ReviewChecksTest.cjs tests/Vue/ReviewSharesTest.cjs",
     "test:frontend": "node --test --test-reporter=spec tests/frontend/*.test.cjs",
     "build": "webpack --node-env production --progress",
     "dev": "webpack --node-env development --progress",

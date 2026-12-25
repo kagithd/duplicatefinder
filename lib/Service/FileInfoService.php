@@ -659,7 +659,8 @@ class FileInfoService
             $this->scannerUtil->setHandles($this, $output, $abortIfInterrupted);
             $this->scannerUtil->scan($user, $scanPath);
         } catch (\OCP\Lock\LockedException $e) {
-            $this->handleLockedFile($e->getPath(), $output);
+            $this->logger->warning('Scan stopped because a file is locked.', ['app' => Application::ID, 'exception' => $e]);
+            throw $e;
         } catch (NotFoundException $e) {
             $this->logger->error('The given scan path doesn\'t exists.', ['app' => Application::ID, 'exception' => $e]);
             CMDUtils::showIfOutputIsPresent(

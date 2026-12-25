@@ -180,7 +180,7 @@ class ScannerUtil
                 $this->showOutput('Finished searching files');
             }
         } catch (LockedException $e) {
-            $this->showOutput('<e>File locked, attempting to release: ' . $e->getPath() . '</e>');
+            $this->showOutput('<e>Scan stopped; file remains locked: ' . $e->getPath() . '</e>');
 
             throw $e; // Rethrow to be handled in FileInfoService
         } catch (\Throwable $e) {
