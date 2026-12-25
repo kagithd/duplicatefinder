@@ -25,9 +25,11 @@ class ReviewService
         $row = $this->mapper->reference($appRef);
         return $row === null ? null : $this->observe($row);
     }
-    public function groups(string $cursor, int $limit, string $owner = '', string $folder = ''): array
+    public function groups(string $cursor, int $limit, string $owner = '', string $folder = '', string $storage = 'all'): array
     {
-        return $this->mapper->groups($cursor, $limit, $owner, $folder);
+        return $storage === 'native'
+            ? $this->mapper->nativeHomeGroups($cursor, $limit, $owner, $folder)
+            : $this->mapper->groups($cursor, $limit, $owner, $folder);
     }
 
     public function missingFindings(int $cursor, int $limit, string $owner = '', string $folder = '', string $mime = ''): array
@@ -41,9 +43,11 @@ class ReviewService
         return ['items' => $items, 'nextCursor' => $more ? end($items)['id'] : null, 'scope' => 'indexed_candidates_without_reports'];
     }
 
-    public function members(string $hash, int $cursor, int $limit): array
+    public function members(string $hash, int $cursor, int $limit, string $storage = 'all'): array
     {
-        $rows = $this->mapper->members($hash, $cursor, $limit + 1);
+        $rows = $storage === 'native'
+            ? $this->mapper->nativeHomeMembers($hash, $cursor, $limit + 1)
+            : $this->mapper->members($hash, $cursor, $limit + 1);
         $more = count($rows) > $limit;
         $rows = array_slice($rows, 0, $limit);
         return [
