@@ -70,7 +70,10 @@
 					</p>
 					<ol v-else class="review__member-list">
 						<li v-for="member in members" :key="member.id" class="review__member">
-							<h3>{{ member.indexOwner || t('duplicatefinder', 'Unknown index owner') }}</h3>
+							<h3>{{ member.accessUser || member.indexOwner || t('duplicatefinder', 'Unknown index owner') }}</h3>
+							<p v-if="member.accessUser && member.accessUser !== member.indexOwner">
+								{{ t('duplicatefinder', 'Stored index user') }}: {{ member.indexOwner }} · {{ t('duplicatefinder', 'Resolved access path user') }}: {{ member.accessUser }}
+							</p>
 							<p class="review__path">
 								{{ member.indexPath }}
 							</p>

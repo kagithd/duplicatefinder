@@ -74,6 +74,18 @@ test('ignores an old member response after selecting a different group', async (
     dispose(vm)
 })
 
+test('member shows verified access user separately from the stored index user', async () => {
+    const vm = mount(async url => url.endsWith('/members')
+        ? { data: { items: [{ id: 17, indexOwner: 'source', accessUser: 'recipient', owner: 'source', indexPath: '/recipient/files/shared/photo.jpg', availability: 'available', nodeId: 81 }], nextCursor: null } }
+        : { data: { items: [{ hash: hashA, referenceCount: 2 }], nextCursor: null } })
+    await tick()
+    vm.$el.querySelector('[data-group]').click()
+    await tick()
+    assert.match(vm.$el.querySelector('.review__member h3').textContent, /recipient/)
+    assert.match(vm.$el.querySelector('.review__member').textContent, /Stored index user: source/)
+    dispose(vm)
+})
+
 test('next group page replaces the previous page and clears selected members', async () => {
     const vm = mount(async (url, options) => {
         if (url.endsWith('/members')) return { data: { items: [{ id: 1, indexOwner: 'alice', indexPath: '/alice/files/old' }], nextCursor: null } }
