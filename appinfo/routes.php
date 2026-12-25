@@ -28,6 +28,8 @@ return [
        ['name' => 'plan#currentStatus', 'url' => '/api/review/plans/{planId}/revisions/{revision}/current-status', 'verb' => 'GET'],
        ['name' => 'plan#indexedRoutes', 'url' => '/api/review/plans/{planId}/revisions/{revision}/removals/{removeRef}/indexed-routes', 'verb' => 'GET'],
        ['name' => 'plan#export', 'url' => '/api/review/plans/{planId}/revisions/{revision}/export', 'verb' => 'GET'],
+       ['name' => 'action_report#listing', 'url' => '/api/review/action-reports', 'verb' => 'GET'],
+       ['name' => 'action_report#report', 'url' => '/api/review/action-reports/{reportId}', 'verb' => 'GET'],
 
        ['name' => 'check_job#create', 'url' => '/api/review/checks', 'verb' => 'POST'],
        ['name' => 'check_job#listing', 'url' => '/api/review/checks', 'verb' => 'GET'],

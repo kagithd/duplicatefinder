@@ -1,0 +1,134 @@
+<template>
+	<section class="action-reports" aria-labelledby="action-reports-heading">
+		<h2 id="action-reports-heading">{{ t('duplicatefinder', 'Saved action reports') }}</h2>
+		<p>{{ t('duplicatefinder', 'Reports show earlier read-only observations. They do not authorize or execute file or index actions.') }}</p>
+		<button type="button" :disabled="loading" @click="loadReports('')">{{ t('duplicatefinder', 'Load action reports') }}</button>
+		<p v-if="loading" role="status">{{ t('duplicatefinder', 'Loading') }}</p>
+		<p v-if="listError" role="alert">{{ t('duplicatefinder', 'Action reports could not be loaded.') }}</p>
+		<ul>
+			<li v-for="item in reports" :key="item.reportId">
+				<button type="button" :disabled="reportLoading" @click="openReport(item.reportId)">{{ t('duplicatefinder', 'Review from') }} {{ reportTime(item.reportId) }}</button>
+			</li>
+		</ul>
+		<button v-if="nextCursor !== null" type="button" :disabled="loading" @click="loadReports(nextCursor)">{{ t('duplicatefinder', 'Older action reports') }}</button>
+		<p v-if="reportLoading" role="status">{{ t('duplicatefinder', 'Loading') }}</p>
+		<p v-if="reportError" role="alert">{{ t('duplicatefinder', 'Action report could not be loaded.') }}</p>
+		<article v-if="report" data-action-report>
+			<h3>{{ t('duplicatefinder', 'Exact action report') }} · {{ report.planId }} / {{ report.revision }}</h3>
+			<p><strong>{{ t('duplicatefinder', 'Not executable') }}</strong> · {{ t('duplicatefinder', 'Current file state may have changed since this report was generated.') }}</p>
+			<details><summary>{{ t('duplicatefinder', 'Technical report fingerprint') }}</summary><code>{{ report.artifactSha256 }}</code></details>
+			<section v-for="action in report.actions" :key="action.removeRef" class="action-reports__action">
+				<h4>{{ t('duplicatefinder', 'Proposed quarantine move') }} · {{ action.removeRef }}</h4>
+				<div class="action-reports__files">
+					<div v-for="entry in fileRows(action)" :key="entry.role">
+						<h5>{{ entry.role }}</h5>
+						<p>{{ t('duplicatefinder', 'Owner') }}: {{ entry.file.owner }} · {{ t('duplicatefinder', 'Access user') }}: {{ entry.file.accessUser }}</p>
+						<p class="action-reports__path">{{ entry.file.path }}</p>
+						<p>{{ t('duplicatefinder', 'File ID') }}: {{ entry.file.nodeId }} · {{ t('duplicatefinder', 'Size') }}: {{ entry.file.size }}</p>
+						<p>{{ t('duplicatefinder', 'Current metadata') }}: {{ entry.metadata.status }} · {{ t('duplicatefinder', 'Latest byte audit') }}: {{ entry.audit.current.status }}</p>
+						<p>{{ t('duplicatefinder', 'Saved content finding') }}: {{ entry.file.contentEvidenceUsability || '—' }} · {{ t('duplicatefinder', 'Manual assessment') }}: {{ (entry.file.manualAssessment || {}).status || '—' }}</p>
+						<ul><li v-for="check in entry.file.imageChecks || []" :key="check.id">{{ t('duplicatefinder', 'Image check') }} {{ check.id }}: {{ check.decodeStatus || check.checkerStatus || '—' }} · {{ t('duplicatefinder', 'Decoded frames') }}: {{ check.framesDecoded }}</li></ul>
+					</div>
+				</div>
+				<p>{{ t('duplicatefinder', 'Bytes matched during last audit') }}: {{ action.byteAudit.bytesMatchedDuringAudit === true ? t('duplicatefinder', 'Yes') : t('duplicatefinder', 'Unverified') }}</p>
+				<p>{{ t('duplicatefinder', 'Proposed destination') }}: <span class="action-reports__path">{{ action.proposedDestination || '—' }}</span> · {{ action.destinationStatus }}</p>
+				<h5>{{ t('duplicatefinder', 'Remaining blockers') }}</h5>
+				<ul><li v-for="blocker in action.blockers" :key="blocker">{{ blockerLabel(blocker) }}</li></ul>
+				<h5>{{ t('duplicatefinder', 'Indexed access paths') }} · {{ action.indexedRoutes.length }}</h5>
+				<p>{{ action.indexedRoutesComplete ? t('duplicatefinder', 'Indexed pages complete at observation time.') : t('duplicatefinder', 'Indexed pages incomplete.') }}</p>
+				<div class="action-reports__scroll"><table><thead><tr><th>{{ t('duplicatefinder', 'Relation') }}</th><th>{{ t('duplicatefinder', 'Access user') }}</th><th>{{ t('duplicatefinder', 'Indexed user') }}</th><th>{{ t('duplicatefinder', 'Indexed path') }}</th><th>{{ t('duplicatefinder', 'Observed path') }}</th><th>{{ t('duplicatefinder', 'File ID') }}</th></tr></thead>
+					<tbody><tr v-for="route in action.indexedRoutes" :key="route.appRef"><td>{{ relationLabel(route.relation) }}</td><td>{{ route.accessUser }}</td><td>{{ route.indexOwner }}</td><td class="action-reports__path">{{ route.indexPath }}</td><td class="action-reports__path">{{ route.path }}</td><td>{{ route.nodeId }}</td></tr></tbody></table></div>
+			</section>
+			<h4>{{ t('duplicatefinder', 'Report limitations') }}</h4>
+			<ul><li v-for="item in report.limitations" :key="item">{{ blockerLabel(item) }}</li></ul>
+		</article>
+	</section>
+</template>
+
+<script>
+import axios from '@nextcloud/axios'
+import { generateUrl } from '@nextcloud/router'
+
+export default {
+	name: 'ReviewActionReports',
+	data() { return { reports: [], nextCursor: null, loading: false, listError: false,
+		report: null, reportLoading: false, reportError: false, requestId: 0 } },
+	methods: {
+		reportTime(reportId) {
+			const match = /^review-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-[a-f0-9]{8}-r(\d+)-/.exec(reportId)
+			return match ? `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]} UTC · ${this.t('duplicatefinder', 'Revision')} ${match[7]}` : reportId
+		},
+		relationLabel(relation) {
+			const labels = {
+				proposed_removal: 'Path to the proposed removal',
+				selected_kept_file: 'Path to the selected kept file',
+				other_file: 'Other physical file',
+				unresolved: 'File identity unresolved',
+			}
+			return labels[relation] ? this.t('duplicatefinder', labels[relation]) : relation
+		},
+		blockerLabel(blocker) {
+			const labels = {
+				explicit_approval_missing: 'This exact plan revision has not been approved for execution.',
+				locked_preflight_missing: 'A final identity and byte check under lock is still missing.',
+				quarantine_destination_not_checked: 'The proposed quarantine destination has not been checked.',
+				quarantine_destination_not_qualified: 'The source storage has no qualified quarantine destination.',
+				indexed_routes_incomplete: 'The indexed path list is incomplete.',
+				unresolved_indexed_path: 'At least one indexed path could not be resolved.',
+				selected_metadata_changed_or_plan_not_head: 'Selected metadata changed or this is no longer the latest plan revision.',
+				historical_content_evidence_missing_or_unbound: 'Saved content evidence is missing or does not match the selected file.',
+				historical_bytes_differ: 'Saved content observations differ.',
+				current_bytes_unverified: 'Current bytes could not be fully verified.',
+				current_bytes_differ: 'The selected files had different bytes during the latest audit.',
+				current_bytes_differ_from_index: 'Current bytes differ from the indexed group hash.',
+				bytes_differ_from_saved_observation: 'Current bytes differ from the saved observation.',
+				no_execution_authorization: 'This report is not an execution authorization.',
+				not_locked_after_observation: 'Files were not kept locked after observation.',
+				current_format_not_checked: 'File format was not rechecked during the byte audit.',
+				other_access_routes_not_exhaustively_checked: 'Other access paths may exist.',
+				index_pages_not_atomic: 'Index pages were read at separate moments.',
+				index_cleanup_not_planned: 'This report does not propose index cleanup.',
+			}
+			return labels[blocker] ? this.t('duplicatefinder', labels[blocker]) : blocker
+		},
+		fileRows(action) {
+			return [
+				{ role: this.t('duplicatefinder', 'Proposed removal'), file: action.source, metadata: action.sourceCurrentMetadata, audit: action.byteAudit.source },
+				{ role: this.t('duplicatefinder', 'Keep'), file: action.kept, metadata: action.keptCurrentMetadata, audit: action.byteAudit.kept },
+			]
+		},
+		async loadReports(cursor) {
+			this.loading = true
+			this.listError = false
+			try {
+				const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/action-reports'), { params: { cursor, pageSize: 25 } })
+				this.reports = cursor ? [...this.reports, ...data.items] : data.items
+				this.nextCursor = data.nextCursor
+			} catch (error) { this.listError = true } finally { this.loading = false }
+		},
+		async openReport(reportId) {
+			const request = ++this.requestId
+			this.report = null
+			this.reportError = false
+			this.reportLoading = true
+			try {
+				const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/action-reports/' + encodeURIComponent(reportId)))
+				if (request === this.requestId) this.report = data
+			} catch (error) { if (request === this.requestId) this.reportError = true }
+			finally { if (request === this.requestId) this.reportLoading = false }
+		},
+	},
+}
+</script>
+
+<style scoped>
+.action-reports { border-top: 1px solid var(--color-border); margin-top: 24px; padding-top: 24px; }
+.action-reports__action { border: 1px solid var(--color-border); border-radius: var(--border-radius); padding: 16px; margin: 20px 0; }
+.action-reports__files { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.action-reports__files > div { min-width: 0; }
+.action-reports__path, code { overflow-wrap: anywhere; white-space: pre-wrap; }
+.action-reports__scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 8px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
+@media (max-width: 800px) { .action-reports__files { grid-template-columns: minmax(0, 1fr); } }
+</style>
