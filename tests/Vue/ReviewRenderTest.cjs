@@ -44,6 +44,25 @@ function mount(get, post = async () => { throw new Error("unexpected mutation") 
 }
 function dispose(vm) { vm.$destroy(); vm.$el.remove() }
 
+test('native scope is the default for group and member requests; all-storage search is explicit', async () => {
+    const calls = []
+    const vm = mount(async (url, options) => {
+        calls.push([url, options.params])
+        return { data: { items: url.endsWith('/members') ? [] : [{ hash: hashA, referenceCount: 2 }], nextCursor: null } }
+    })
+    await tick()
+    assert.equal(vm.$el.querySelector('[data-storage-scope]').value, 'native')
+    assert.equal(calls[0][1].storage, 'native')
+    assert.equal(vm.$children.some(child => child.$options.name === 'ReviewEvidenceSearch'), false)
+    vm.$el.querySelector('[data-group]').click()
+    await tick()
+    assert.equal(calls[1][1].storage, 'native')
+    vm.filterStorage = 'all'; vm.applyFilters(); await tick()
+    assert.equal(calls[2][1].storage, 'all')
+    assert.equal(vm.$children.some(child => child.$options.name === 'ReviewEvidenceSearch'), true)
+    dispose(vm)
+})
+
  test('renders bounded groups and escaped complete reference paths only after selection', async () => {
     const requests = []
     const vm = mount(async (url, options) => {
@@ -91,7 +110,7 @@ test('group list names an indexed example and keeps the hash in technical detail
     await tick()
     const group = vm.$el.querySelector('[data-group]')
     assert.match(group.textContent, /urlaub\.jpg/)
-    assert.match(group.textContent, /3 references/)
+    assert.match(group.textContent, /3 native home references/)
     assert.match(group.textContent, /\/alice\/files\/Photos\/urlaub\.jpg/)
     assert.doesNotMatch(group.textContent, new RegExp(hashA))
     group.click()
@@ -110,6 +129,7 @@ test('group cards distinguish independent file IDs from shared paths and unknown
         ], nextCursor: null } }
     })
     await tick()
+    vm.filterStorage = 'all'; vm.applyFilters(); await tick()
     assert.match(vm.$el.querySelector('[data-group-multiple]').textContent, /2 distinct file IDs/)
     assert.match(vm.$el.querySelector('[data-group-same]').textContent, /One file ID through multiple paths/)
     assert.match(vm.$el.querySelector('[data-group-unknown]').textContent, /not fully resolved/)
@@ -159,7 +179,7 @@ test('shows a retryable failure and distinguishes an empty successful page', asy
     vm.$el.querySelector('[data-retry-groups]').click()
     await tick()
     assert.equal(vm.$el.querySelector('[role="alert"]'), null)
-    assert.match(vm.$el.textContent, /No indexed groups/)
+    assert.match(vm.$el.textContent, /No native home duplicate groups/)
     dispose(vm)
 })
 
@@ -430,13 +450,13 @@ test('scope filters apply explicitly, reset cursor, preserve drafts and ignore l
  const folder=vm.$el.querySelector('[data-filter-folder]');folder.value='/alice/files/photos';folder.dispatchEvent(new window.Event('input'));await tick()
  assert.equal(calls.length,1)
  vm.$el.querySelector('[data-apply-filters]').click();await tick()
- assert.deepEqual(calls[1],{cursor:'',limit:25,owner:'alice',folder:'/alice/files/photos'})
+  assert.deepEqual(calls[1],{cursor:'',limit:25,owner:'alice',folder:'/alice/files/photos',storage:'native'})
  vm.$el.querySelector('[data-reset-filters]').click();await tick()
- assert.equal(calls[2].owner,'');assert.equal(calls[2].folder,'')
+  assert.equal(calls[2].owner,'');assert.equal(calls[2].folder,'');assert.equal(calls[2].storage,'native')
  release({data:{items:[{hash:hashB,referenceCount:2}],nextCursor:null}});await tick()
  assert.equal(vm.groups[0].hash,hashA)
  assert.equal(JSON.stringify(vm.$refs.plan.decisions),draft)
- assert.match(vm.$el.textContent,/Other copies in matching groups remain visible/)
+  assert.match(vm.$el.textContent,/SMB, group folders and shared mount paths are excluded/)
  dispose(vm)
 })
 
@@ -467,6 +487,7 @@ test('finding button opens current data and reports a vanished reference without
   return {data:{items:[],nextCursor:null}};
  });
  await tick();
+  vm.filterStorage='all';vm.applyFilters();await tick();
  const search=vm.$children.find(child=>child.$options.name==='ReviewEvidenceSearch');
  search.page={items:[{id:1,appRef:77,historicalStatus:'corrupt'}],metadataComplete:true,nextCursor:null};
  vm.$refs.plan.note='Keep draft';

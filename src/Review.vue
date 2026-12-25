@@ -7,19 +7,25 @@
 		<ReviewWorker />
 		<ReviewActionReports />
 		<form class="review__filters" @submit.prevent="applyFilters">
+            <label>{{ t('duplicatefinder', 'Storage scope') }}
+                <select v-model="filterStorage" data-storage-scope>
+                    <option value="native">{{ t('duplicatefinder', 'Only native Nextcloud home files') }}</option>
+                    <option value="all">{{ t('duplicatefinder', 'All storage locations') }}</option>
+                </select>
+            </label>
             <label>{{ t('duplicatefinder', 'Indexed user (exact)') }}<input v-model="filterOwner" data-filter-owner maxlength="255"></label>
             <label>{{ t('duplicatefinder', 'Indexed folder (absolute path)') }}<input v-model="filterFolder" data-filter-folder maxlength="4096"></label>
             <button type="submit" data-apply-filters>{{ t('duplicatefinder', 'Apply filters') }}</button>
             <button type="button" data-reset-filters @click="resetFilters">{{ t('duplicatefinder', 'Reset filters') }}</button>
-            <p>{{ t('duplicatefinder', 'Other copies in matching groups remain visible. Filters use stored index users and paths, not verified current ownership.') }}</p>
-            <p>{{ t('duplicatefinder', 'Applied scope') }}: {{ appliedOwner || t('duplicatefinder', 'All users') }} &middot; {{ appliedFolder || t('duplicatefinder', 'All folders') }}</p>
+			<p>{{ appliedStorage === 'native' ? t('duplicatefinder', 'Groups include all matching owner-home originals. SMB, group folders and shared mount paths are excluded.') : t('duplicatefinder', 'Other copies in matching groups remain visible. Filters use stored index users and paths, not verified current ownership.') }}</p>
+            <p>{{ t('duplicatefinder', 'Applied scope') }}: {{ appliedStorage === 'native' ? t('duplicatefinder', 'Only native Nextcloud home files') : t('duplicatefinder', 'All storage locations') }} &middot; {{ appliedOwner || t('duplicatefinder', 'All users') }} &middot; {{ appliedFolder || t('duplicatefinder', 'All folders') }}</p>
         </form>
         <div class="review__columns">
 			<section class="review__groups" :aria-busy="groupsLoading" aria-labelledby="review-groups-heading">
 				<h2 id="review-groups-heading">
 					{{ t('duplicatefinder', 'Indexed groups') }}
 				</h2>
-				<label><input v-model="showIndependentOnly" type="checkbox" data-independent-only>
+				<label v-if="appliedStorage === 'all'"><input v-model="showIndependentOnly" type="checkbox" data-independent-only>
 					{{ t('duplicatefinder', 'Show only groups with multiple file IDs on this page') }}
 				</label>
 				<p v-if="groupsLoading" role="status">
@@ -32,7 +38,7 @@
 					</button>
 				</div>
 				<p v-else-if="!visibleGroups.length">
-					{{ showIndependentOnly ? t('duplicatefinder', 'No resolved independent copies on this page; continue to the next page or disable the page filter.') : t('duplicatefinder', 'No indexed groups on this page.') }}
+					{{ appliedStorage === 'native' ? t('duplicatefinder', 'No native home duplicate groups on this page.') : showIndependentOnly ? t('duplicatefinder', 'No resolved independent copies on this page; continue to the next page or disable the page filter.') : t('duplicatefinder', 'No indexed groups on this page.') }}
 				</p>
 				<ul v-else class="review__group-list">
 					<li v-for="group in visibleGroups" :key="group.hash">
@@ -42,9 +48,9 @@
 							:aria-pressed="selectedHash === group.hash"
 							@click="selectGroup(group.hash)">
 							<strong>{{ sampleName(group.samplePath) }}</strong>
-							<span>{{ group.referenceCount }} {{ t('duplicatefinder', 'references') }}</span>
+							<span>{{ group.referenceCount }} {{ appliedStorage === 'native' ? t('duplicatefinder', 'native home references') : t('duplicatefinder', 'references') }}</span>
 							<span v-if="group.fileIdentities && group.fileIdentities.status === 'multiple'" data-group-multiple>
-								{{ group.fileIdentities.distinct }} {{ t('duplicatefinder', 'distinct file IDs in current metadata') }}
+								{{ group.fileIdentities.distinct }} {{ appliedStorage === 'native' ? t('duplicatefinder', 'distinct native home files') : t('duplicatefinder', 'distinct file IDs in current metadata') }}
 							</span>
 							<span v-else-if="group.fileIdentities && group.fileIdentities.status === 'same'" data-group-same>
 								{{ t('duplicatefinder', 'One file ID through multiple paths') }}
@@ -74,6 +80,7 @@
 					{{ t('duplicatefinder', 'Select a group to inspect its references.') }}
 				</p>
 				<template v-else>
+					<p v-if="appliedStorage === 'native' && !openedReference">{{ t('duplicatefinder', 'Only owner-home originals are listed here. Shared access paths appear in the saved decision consequences.') }}</p>
 					<details class="review__hash">
 						<summary>{{ t('duplicatefinder', 'Technical group ID (stored SHA-256)') }}</summary>
 						<code>{{ selectedHash }}</code>
@@ -192,8 +199,9 @@
 		<p v-if="referenceLoading" role="status">{{ t('duplicatefinder', 'Loading current reference') }}</p>
         <p v-if="referenceError" role="alert">{{ referenceError }}</p>
         <p v-if="openedReference">{{ t('duplicatefinder', 'Opened from a file search. This group is independent of the group list filters.') }} {{ openedReference }}</p>
-        <ReviewMissingFindings :opening="referenceLoading" @open-reference="openEvidenceReference" />
-		<ReviewEvidenceSearch :opening="referenceLoading" @open-reference="openEvidenceReference" />
+		<p v-if="appliedStorage === 'native'">{{ t('duplicatefinder', 'Historical evidence and missing-finding searches cover all storage locations. Select all storage locations to use them.') }}</p>
+        <ReviewMissingFindings v-if="appliedStorage === 'all'" :opening="referenceLoading" @open-reference="openEvidenceReference" />
+		<ReviewEvidenceSearch v-if="appliedStorage === 'all'" :opening="referenceLoading" @open-reference="openEvidenceReference" />
 		<ReviewPlan ref="plan" :hash="selectedHash" />
 	</main>
 </template>
@@ -217,6 +225,7 @@ export default {
 	data() {
 		return {
 			filterOwner: '', filterFolder: '', appliedOwner: '', appliedFolder: '',
+			filterStorage: 'native', appliedStorage: 'native',
 			groups: [], showIndependentOnly: false,
 			members: [],
 			selectedHash: '',
@@ -246,7 +255,7 @@ export default {
 	},
 	computed: {
 		visibleGroups() {
-			return this.showIndependentOnly
+			return this.appliedStorage === 'native' ? this.groups : this.showIndependentOnly
 				? this.groups.filter(group => group.fileIdentities?.status === 'multiple')
 				: this.groups
 		},
@@ -267,8 +276,8 @@ export default {
                 ? 'Detail assessment copied to the proposal draft. Save a revision to retain it.'
                 : 'Assessment not copied. Select this reference with the same finding in an editable proposal first; existing findings are not replaced.'))
         },
-		applyFilters() { this.appliedOwner = this.filterOwner; this.appliedFolder = this.filterFolder; this.loadGroups('') },
-		resetFilters() { this.filterOwner = ''; this.filterFolder = ''; this.applyFilters() },
+		applyFilters() { this.appliedOwner = this.filterOwner; this.appliedFolder = this.filterFolder; this.appliedStorage = this.filterStorage; this.loadGroups('') },
+		resetFilters() { this.filterOwner = ''; this.filterFolder = ''; this.filterStorage = 'native'; this.applyFilters() },
 		reportOf(entry) {
 			return entry.record?.report || {}
 		},
@@ -336,7 +345,7 @@ export default {
 			this.groupsLoading = true
 			this.groupsError = false
 			try {
-				const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/groups'), { params: { cursor, limit: 25, owner: this.appliedOwner, folder: this.appliedFolder } })
+				const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/groups'), { params: { cursor, limit: 25, owner: this.appliedOwner, folder: this.appliedFolder, storage: this.appliedStorage } })
 				if (request !== this.groupRequest) return
 				this.groups = data.items
 				this.nextGroupCursor = data.nextCursor
@@ -399,7 +408,7 @@ export default {
 			this.membersLoading = true
 			this.membersError = false
 			try {
-				const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/groups/' + encodeURIComponent(hash) + '/members'), { params: { cursor, limit: 50 } })
+				const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/groups/' + encodeURIComponent(hash) + '/members'), { params: { cursor, limit: 50, storage: referenceNavigation ? 'all' : this.appliedStorage } })
 				if (request !== this.memberRequest) return
 				this.members = data.items
 				this.nextMemberCursor = data.nextCursor

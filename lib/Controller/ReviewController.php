@@ -42,7 +42,7 @@ class ReviewController extends Controller
         return new TemplateResponse($this->appName, 'Review');
     }
 
-    public function groups(string $cursor = '', int $limit = 25, string $owner = '', string $folder = ''): DataResponse
+    public function groups(string $cursor = '', int $limit = 25, string $owner = '', string $folder = '', string $storage = 'all'): DataResponse
     {
         if (!$this->isAdmin()) {
             return new DataResponse([], 403);
@@ -51,13 +51,16 @@ class ReviewController extends Controller
             !preg_match('/\A~(?:[a-f0-9]{2}){1,256}\z/', $cursor))) {
             return new DataResponse(['error' => 'Invalid page parameters'], 400);
         }
+        if (!in_array($storage, ['all', 'native'], true)) {
+            return new DataResponse(['error' => 'Invalid storage scope'], 400);
+        }
         if (strlen($owner) > 255 || strpos($owner, "\0") !== false || strlen($folder) > 4096 ||
             strpos($folder, "\0") !== false || ($folder !== '' && (!str_starts_with($folder, '/') ||
             in_array('..', explode('/', $folder), true) || in_array('.', explode('/', $folder), true)))) {
             return new DataResponse(['error' => 'Invalid scope filters'], 400);
         }
         if (str_starts_with($cursor, '~')) $cursor = hex2bin(substr($cursor, 1));
-        return new DataResponse($this->service->groups($cursor, $limit, $owner, $folder));
+        return new DataResponse($this->service->groups($cursor, $limit, $owner, $folder, $storage));
     }
 
     public function missingFindings(int $cursor = 0, int $pageSize = 25, string $owner = '', string $folder = '', string $mime = ''): DataResponse
@@ -79,14 +82,15 @@ class ReviewController extends Controller
         $item = $this->service->reference($appRef);
         return $item === null ? new DataResponse(['error' => 'Reference not found'], 404) : new DataResponse($item);
     }
-    public function members(string $hash, int $cursor = 0, int $limit = 50): DataResponse
+    public function members(string $hash, int $cursor = 0, int $limit = 50, string $storage = 'all'): DataResponse
     {
         if (!$this->isAdmin()) {
             return new DataResponse([], 403);
         }
-        if ($limit < 1 || $limit > 100 || $cursor < 0 || !preg_match('/\A[a-f0-9]{64}\z/', $hash)) {
+        if ($limit < 1 || $limit > 100 || $cursor < 0 || !preg_match('/\A[a-f0-9]{64}\z/', $hash)
+            || !in_array($storage, ['all', 'native'], true)) {
             return new DataResponse(['error' => 'Invalid page parameters'], 400);
         }
-        return new DataResponse($this->service->members($hash, $cursor, $limit));
+        return new DataResponse($this->service->members($hash, $cursor, $limit, $storage));
     }
 }

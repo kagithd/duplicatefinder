@@ -133,6 +133,111 @@ class ReviewMapper
     }
 
     /**
+     * Only physical files in their owner's home storage. Shared mount aliases,
+     * SMB and group folders do not count as additional local copies. The
+     * existing filecache is used; no second hash index or content read.
+     */
+    public function nativeHomeGroups(string $cursor, int $limit, string $owner = '', string $folder = ''): array
+    {
+        $qb = $this->nativeHomeQuery();
+        $qb->select('f.file_hash')
+            ->selectAlias($qb->createFunction('COUNT(DISTINCT fc.fileid)'), 'native_file_ids')
+            ->selectAlias($qb->createFunction('COUNT(*)'), 'native_references')
+            ->selectAlias($qb->createFunction('MIN(f.path)'), 'sample_path')
+            ->andWhere($qb->expr()->gt('f.file_hash', $qb->createNamedParameter($cursor)))
+            ->groupBy('f.file_hash')
+            ->having($qb->expr()->gte($qb->createFunction('COUNT(DISTINCT fc.fileid)'),
+                $qb->createNamedParameter(2, IQueryBuilder::PARAM_INT)));
+        $this->nativeScopeHaving($qb, $owner, $folder);
+        $qb->orderBy('f.file_hash', 'ASC')->setMaxResults($limit + 1);
+        $result = $qb->executeQuery();
+        try { $raw = $result->fetchAll(); }
+        finally { $result->closeCursor(); }
+        $hasMore = count($raw) > $limit;
+        $raw = array_slice($raw, 0, $limit);
+        $last = $raw ? end($raw)['file_hash'] : null;
+        $nextCursor = $hasMore && $last !== null
+            ? (preg_match('/\A[0-9a-f]{64}\z/D', $last) ? $last : '~' . bin2hex($last)) : null;
+        $hashes = [];
+        foreach ($raw as $row) {
+            if (preg_match('/\A[0-9a-f]{64}\z/D', $row['file_hash'])) $hashes[$row['file_hash']] = true;
+        }
+        if (!$hashes) return ['items' => [], 'nextCursor' => $nextCursor, 'scope' => 'native_home'];
+
+        // Verify lowercase canonical hashes on this bounded page. A
+        // case-insensitive database collation must not create false groups.
+        $checked = $this->nativeHomeQuery();
+        $checked->select('f.file_hash')
+            ->selectAlias($checked->createFunction('COUNT(DISTINCT fc.fileid)'), 'native_file_ids')
+            ->selectAlias($checked->createFunction('COUNT(*)'), 'native_references')
+            ->selectAlias($checked->createFunction('MIN(f.path)'), 'sample_path')
+            ->andWhere($checked->expr()->in('f.file_hash', $checked->createNamedParameter(array_keys($hashes), IQueryBuilder::PARAM_STR_ARRAY)))
+            ->andWhere($checked->expr()->eq($checked->createFunction('LENGTH(f.file_hash)'), $checked->createNamedParameter(64, IQueryBuilder::PARAM_INT)))
+            ->andWhere($checked->expr()->eq($checked->createFunction(self::remainingHashCharacters('f.file_hash')), $checked->createNamedParameter('')))
+            ->groupBy('f.file_hash')
+            ->having($checked->expr()->gte($checked->createFunction('COUNT(DISTINCT fc.fileid)'),
+                $checked->createNamedParameter(2, IQueryBuilder::PARAM_INT)));
+        $this->nativeScopeHaving($checked, $owner, $folder);
+        $result = $checked->executeQuery();
+        try {
+            $details = [];
+            foreach ($result->fetchAll() as $row) $details[$row['file_hash']] = $row;
+        } finally { $result->closeCursor(); }
+        $items = [];
+        foreach ($raw as $row) {
+            $hash = $row['file_hash'];
+            if (!isset($details[$hash])) continue;
+            $detail = $details[$hash];
+            $items[] = ['hash' => $hash,
+                'referenceCount' => (int)$detail['native_references'],
+                'samplePath' => $detail['sample_path'],
+                'fileIdentities' => ['status' => 'multiple',
+                    'distinct' => (int)$detail['native_file_ids'],
+                    'resolved' => (int)$detail['native_references']]];
+        }
+        return ['items' => $items, 'nextCursor' => $nextCursor, 'scope' => 'native_home'];
+    }
+
+    private function nativeHomeQuery(): IQueryBuilder
+    {
+        $qb = $this->db->getQueryBuilder();
+        $relative = $qb->func()->substring('f.path',
+            $qb->func()->add($qb->createFunction('LENGTH(f.owner)'),
+                $qb->createNamedParameter(3, IQueryBuilder::PARAM_INT)));
+        $homeId = $qb->func()->concat($qb->createNamedParameter('home::'), 'f.owner');
+        $prefix = $qb->func()->substring('f.path', $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT),
+            $qb->func()->add($qb->createFunction('LENGTH(f.owner)'),
+                $qb->createNamedParameter(8, IQueryBuilder::PARAM_INT)));
+        $expectedPrefix = $qb->func()->concat($qb->createNamedParameter('/'), 'f.owner',
+            $qb->createNamedParameter('/files/'));
+        return $qb->from('duplicatefinder_finfo', 'f')
+            ->innerJoin('f', 'storages', 's', $qb->expr()->eq('s.id', $homeId))
+            ->innerJoin('f', 'filecache', 'fc', $qb->expr()->andX(
+                $qb->expr()->eq('fc.storage', 's.numeric_id'),
+                $qb->expr()->eq('fc.path_hash', $qb->func()->md5($relative)),
+                $qb->expr()->eq('fc.path', $relative)))
+            ->where($qb->expr()->eq('f.ignored', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+            ->andWhere($qb->expr()->eq($prefix, $expectedPrefix));
+    }
+
+    private function nativeScopeHaving(IQueryBuilder $qb, string $owner, string $folder): void
+    {
+        $conditions = [];
+        if ($owner !== '') $conditions[] = 'f.owner = ' . $qb->createNamedParameter($owner);
+        if ($folder !== '') {
+            $prefix = rtrim($folder, '/') . '/';
+            $conditions[] = 'SUBSTR(f.path, 1, '
+                . $qb->createNamedParameter(mb_strlen($prefix, 'UTF-8'), IQueryBuilder::PARAM_INT)
+                . ') = ' . $qb->createNamedParameter($prefix);
+        }
+        if ($conditions) {
+            $qb->andHaving($qb->expr()->gt($qb->createFunction('SUM(CASE WHEN '
+                . implode(' AND ', $conditions) . ' THEN 1 ELSE 0 END)'),
+                $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
+        }
+    }
+
+    /**
      * Resolve only metadata on the current group page. A filecache ID is a
      * physical identity hint, not proof that the bytes still match the index.
      * The cap keeps one pathological group from making navigation unbounded.
@@ -322,5 +427,19 @@ class ReviewMapper
         } finally {
             $result->closeCursor();
         }
+    }
+
+    public function nativeHomeMembers(string $hash, int $cursor, int $limit): array
+    {
+        $qb = $this->nativeHomeQuery();
+        $qb->select('f.id', 'f.owner', 'f.path', 'f.file_hash', 'f.ignored')
+            ->andWhere($qb->expr()->eq('f.file_hash', $qb->createNamedParameter($hash)))
+            ->andWhere($qb->expr()->gt('f.id', $qb->createNamedParameter($cursor, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq($qb->createFunction('LENGTH(f.file_hash)'), $qb->createNamedParameter(64, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq($qb->createFunction(self::remainingHashCharacters('f.file_hash')), $qb->createNamedParameter('')))
+            ->orderBy('f.id', 'ASC')->setMaxResults($limit);
+        $result = $qb->executeQuery();
+        try { return $result->fetchAll(); }
+        finally { $result->closeCursor(); }
     }
 }
