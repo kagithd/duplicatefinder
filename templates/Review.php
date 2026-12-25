@@ -1,2 +1,2 @@
 <?php
-script('duplicatefinder', 'duplicatefinder-review-routes-8fe93040');
+script('duplicatefinder', 'duplicatefinder-review-action-reports-38b0e6da');
