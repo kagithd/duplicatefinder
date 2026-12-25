@@ -79,7 +79,13 @@
 					<p v-else-if="!members.length">
 						{{ t('duplicatefinder', 'No references remain on this page. The live index may have changed.') }}
 					</p>
-					<ol v-else class="review__member-list">
+					<template v-else>
+						<p data-file-identities>{{ t('duplicatefinder', 'On this page') }}: {{ fileIdentitySummary.distinct }} {{ t('duplicatefinder', 'distinct Nextcloud file IDs') }} · {{ fileIdentitySummary.resolved }} {{ t('duplicatefinder', 'resolved references') }} · {{ fileIdentitySummary.unknown }} {{ t('duplicatefinder', 'unavailable or unidentified references') }}.</p>
+						<p v-if="fileIdentitySummary.resolved > 1 && fileIdentitySummary.distinct === 1" data-shared-identity role="status">
+							{{ t('duplicatefinder', 'These paths refer to the same Nextcloud file. They are not independent removable copies; deleting one can affect all access paths.') }}
+						</p>
+						<p v-if="nextMemberCursor !== null">{{ t('duplicatefinder', 'Other reference pages have not been checked for distinct file IDs.') }}</p>
+					<ol class="review__member-list">
 						<li v-for="member in members" :key="member.id" class="review__member">
 							<h3>{{ member.indexOwner || t('duplicatefinder', 'Unknown index owner') }}</h3>
 							<p class="review__path">{{ member.indexPath }}</p>
@@ -152,6 +158,7 @@
 							</details>
 						</li>
 					</ol>
+					</template>
 					<nav class="review__pagination" :aria-label="t('duplicatefinder', 'Reference pages')">
 						<button type="button" :disabled="membersLoading || !memberCursor" @click="loadMembers(0)">
 							{{ t('duplicatefinder', 'First page') }}
@@ -221,6 +228,17 @@ export default {
 		this.evidenceEpoch++
 		this.groupRequest++
 		this.memberRequest++
+	},
+	computed: {
+		fileIdentitySummary() {
+			const resolved = this.members.filter(member => member.availability === 'available'
+				&& Number.isInteger(member.nodeId) && member.nodeId > 0)
+			return {
+				resolved: resolved.length,
+				distinct: new Set(resolved.map(member => member.nodeId)).size,
+				unknown: this.members.length - resolved.length,
+			}
+		},
 	},
 	methods: {
         assessDetail(assessment) {
