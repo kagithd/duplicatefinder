@@ -165,6 +165,16 @@
                             </ul>
                             <p>{{ t('duplicatefinder', 'Recorded public links potentially affected') }}: {{ consequences(member).publicLinks }}</p>
                             <p>{{ t('duplicatefinder', 'Selected observations only. Other users, group members, public-link visitors and other access routes remain unknown. Historical paths, memberships and permissions have not been rechecked.') }}</p>
+                            <button type="button" data-load-indexed-routes :disabled="busy" @click="loadIndexedRoutes(member, 0)">{{ t('duplicatefinder', 'Check indexed paths for both files') }}</button>
+                            <section v-if="indexedRoutes[member.appRef]" data-indexed-routes>
+                                <h5>{{ t('duplicatefinder', 'Current indexed paths in this duplicate group') }}</h5>
+                                <p>{{ t('duplicatefinder', 'This is a paged metadata observation. Other shares and unindexed paths remain unknown. Pages are not an atomic snapshot; no file bytes or deletion permission are checked.') }}</p>
+                                <p v-if="!indexedRoutes[member.appRef].isHead">{{ t('duplicatefinder', 'A newer proposal revision exists.') }}</p>
+                                <ul><li v-for="route in indexedRoutes[member.appRef].items" :key="route.id" data-indexed-route>
+                                    {{ indexedRouteLabel(route.relation) }} · {{ route.accessUser || route.indexOwner || '—' }} · {{ route.path || route.indexPath || '—' }} · {{ t('duplicatefinder', 'Reference') }} {{ route.id }}
+                                </li></ul>
+                                <button v-if="indexedRoutes[member.appRef].nextCursor !== null" type="button" :disabled="busy" @click="loadIndexedRoutes(member, indexedRoutes[member.appRef].nextCursor)">{{ t('duplicatefinder', 'Check next indexed paths') }}</button>
+                            </section>
                         </section>
 						<dl>
 							<dt>{{ t('duplicatefinder', 'Observed owner') }}</dt><dd>{{ observation(member).owner || '—' }}</dd>
@@ -234,11 +244,32 @@ export default {
 	components: { ReviewPreview, ReviewShares },
 	props: { hash: { type: String, default: '' } },
 	data() {
-		return { contentPages: {}, selectedContent: {}, decisions: [], draftHash: '', note: '', predecessor: null, planId: null, signature: '', retryKey: '', busy: false, error: '', saved: false, plans: [], nextCursor: null, record: null, revisionInput: 1, currentStatus: null }
+		return { contentPages: {}, selectedContent: {}, decisions: [], draftHash: '', note: '', predecessor: null, planId: null, signature: '', retryKey: '', busy: false, error: '', saved: false, plans: [], nextCursor: null, record: null, revisionInput: 1, currentStatus: null, indexedRoutes: {} }
 	},
 	mounted() { window.addEventListener('beforeunload', this.guardUnload) },
 	beforeDestroy() { window.removeEventListener('beforeunload', this.guardUnload) },
     methods: {
+        indexedRouteLabel(relation) {
+            return this.t('duplicatefinder', {
+                proposed_removal: 'Path to proposed removal file', selected_kept_file: 'Path to selected kept file',
+                other_file: 'Path to another file in the indexed group', unresolved: 'Indexed path could not be resolved',
+            }[relation] || 'Unknown path relation')
+        },
+        async loadIndexedRoutes(member, cursor) {
+            if (this.busy || !this.record || member.action !== 'remove') return
+            const { planId, revision } = this.record
+            const removeRef = member.appRef
+            this.busy = true; this.error = ''
+            if (cursor === 0) this.$set(this.indexedRoutes, removeRef, null)
+            try {
+                const url = '/apps/duplicatefinder/api/review/plans/' + encodeURIComponent(planId) + '/revisions/' + encodeURIComponent(revision) + '/removals/' + encodeURIComponent(removeRef) + '/indexed-routes'
+                const { data } = await axios.get(generateUrl(url), { params: { cursor } })
+                if (this.record.planId !== planId || this.record.revision !== revision || data.planId !== planId || data.revision !== revision || data.removeRef !== removeRef) throw new Error('Revision changed')
+                const previous = this.indexedRoutes[removeRef]
+                this.$set(this.indexedRoutes, removeRef, cursor === 0 ? data : { ...data, items: [...(previous?.items || []), ...data.items] })
+            } catch (error) { this.error = this.t('duplicatefinder', 'Indexed paths could not be checked. The saved proposal was not changed.') }
+            finally { this.busy = false }
+        },
         currentStatusLabel(status) {
             return this.t('duplicatefinder', status === 'unchanged' ? 'Saved metadata still matches' : status === 'missing' ? 'Reference missing' : 'Saved metadata changed')
         },
@@ -477,7 +508,7 @@ export default {
 			try {
 				const url = '/apps/duplicatefinder/api/review/plans' + (this.planId === null ? '' : '/' + encodeURIComponent(this.planId) + '/revisions')
 				const { data } = await axios.post(generateUrl(url), { payload: body })
-				this.record = data; this.revisionInput = data.revision; this.currentStatus = null; this.saved = true
+				this.record = data; this.revisionInput = data.revision; this.currentStatus = null; this.indexedRoutes = {}; this.saved = true
 			} catch (error) {
 				this.error = this.t('duplicatefinder', error.response?.status === 409 ? 'Conflict: file metadata, selected sharing or membership pages or the predecessor revision changed. The draft remains unchanged. Review the conflict before trying again.' : 'Proposal could not be saved. The draft remains available for retry.')
 			} finally { this.busy = false }
@@ -488,7 +519,7 @@ export default {
 		},
 		async openRevision(planId, revision) {
 			this.busy = true; this.error = ''
-			try { const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/plans/' + encodeURIComponent(planId) + '/revisions/' + encodeURIComponent(revision))); this.record = data; this.revisionInput = data.revision; this.currentStatus = null } catch (error) { this.error = this.t('duplicatefinder', 'Saved revision could not be loaded.') } finally { this.busy = false }
+			try { const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/plans/' + encodeURIComponent(planId) + '/revisions/' + encodeURIComponent(revision))); this.record = data; this.revisionInput = data.revision; this.currentStatus = null; this.indexedRoutes = {} } catch (error) { this.error = this.t('duplicatefinder', 'Saved revision could not be loaded.') } finally { this.busy = false }
 		},
 		editRevision() {
             this.contentPages = {}; this.selectedContent = {}
