@@ -64,4 +64,26 @@ class ActionReportControllerTest extends TestCase {
                 $method->getDocComment() ?: '');
         }
     }
+
+    public function testExecutionRequestRequiresAdminAndSeparateAcknowledgement(): void {
+        $service = $this->createMock(ActionReportService::class);
+        $approvals = $this->createMock(ActionApprovalService::class);
+        $approvals->expects($this->never())->method('enqueue');
+        $user = $this->createMock(IUser::class);
+        $user->method('getUID')->willReturn('viewer');
+        $session = $this->createMock(IUserSession::class);
+        $session->method('getUser')->willReturn($user);
+        $groups = $this->createMock(IGroupManager::class);
+        $groups->method('isAdmin')->willReturn(false);
+        $controller = new ActionReportController('duplicatefinder', $this->createMock(IRequest::class),
+            $session, $groups, $service, $approvals);
+        $id = 'review-20260101T000000Z-aaaaaaaa-r3-abcdefgh';
+        $payload = ['actionRef' => 2, 'artifactSha256' => str_repeat('b', 64), 'acknowledged' => true];
+        $this->assertSame(403, $controller->enqueue($id, $payload)->getStatus());
+        $groups = $this->createMock(IGroupManager::class);
+        $groups->method('isAdmin')->willReturn(true);
+        $controller = new ActionReportController('duplicatefinder', $this->createMock(IRequest::class),
+            $session, $groups, $service, $approvals);
+        $this->assertSame(400, $controller->enqueue($id, array_merge($payload, ['acknowledged' => false]))->getStatus());
+    }
 }

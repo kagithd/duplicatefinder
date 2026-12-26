@@ -51,7 +51,7 @@ test('admin report view renders exact paths as text and makes only read requests
     assert.match(vm.$el.textContent, /<script>bad<\/script>/)
     assert.equal(vm.$el.querySelector('img,script'), null)
     assert.match(vm.$el.textContent, /This exact plan revision has not been approved/)
-    assert.equal(vm.$el.querySelector('.action-reports__action > button').disabled, true)
+    assert.equal(vm.$el.querySelector('.action-reports__action > button').disabled, false)
     vm.$destroy(); vm.$el.remove()
 })
 
@@ -82,7 +82,8 @@ test('one explicit approval posts only the selected report revision and never st
             },
             post: async (url, payload) => {
                 calls.push(['POST', url, payload])
-                return { data: { actionRef: 2, approved: true, executionStatus: 'unknown' } }
+                return { data: { actionRef: 2, approved: true,
+                    executionStatus: url.endsWith('/execution-requests') ? 'queued' : 'not_requested' } }
             },
         }
         return require(name)
@@ -97,12 +98,12 @@ test('one explicit approval posts only the selected report revision and never st
     action.source.path = '/alice/files/remove.JPG'
     action.kept.path = '/bob/files/keep.png'
     await tick()
-    assert.equal(vm.$el.querySelector('.action-reports__action > button').disabled, true)
+    assert.equal(vm.$el.querySelector('.action-reports__action > button').disabled, false)
     assert.match(vm.$el.textContent, /Each selected image needs a successful decode check/)
     action.source.imageChecks.push({ decodeStatus: 'passed', framesDecoded: 1 })
     action.kept.imageChecks.push({ decodeStatus: 'passed', framesDecoded: 1 })
     await tick()
-    assert.equal(vm.$el.querySelector('.action-reports__action > button').disabled, true)
+    assert.equal(vm.$el.querySelector('.action-reports__action > button').disabled, false)
     assert.match(vm.$el.textContent, /kept image needs a visible-content assessment/)
     vm.$set(action.kept, 'manualAssessment', { status: 'content_visible' })
     await tick()
@@ -119,7 +120,17 @@ test('one explicit approval posts only the selected report revision and never st
     approveButton.click(); await tick()
     assert.deepEqual(calls.at(-1), ['POST', '/apps/duplicatefinder/api/review/action-reports/' + id + '/approvals',
         { payload: { actionRef: 2, artifactSha256: 'b'.repeat(64), acknowledged: true } }])
-    assert.match(panel.textContent, /Approval recorded. Execution status is not available/)
+    assert.match(panel.textContent, /Execution status: Not requested/)
     assert.equal(calls.filter(call => call[0] === 'POST').length, 1)
+    const executionCheckbox = panel.querySelector('input[type="checkbox"]')
+    const requestButton = [...panel.querySelectorAll('button')].find(button => button.textContent.includes('Request quarantine move'))
+    assert.ok(requestButton)
+    assert.equal(requestButton.disabled, true)
+    executionCheckbox.click(); await tick()
+    assert.equal(requestButton.disabled, false)
+    requestButton.click(); await tick()
+    assert.deepEqual(calls.at(-1), ['POST', '/apps/duplicatefinder/api/review/action-reports/' + id + '/execution-requests',
+        { payload: { actionRef: 2, artifactSha256: 'b'.repeat(64), acknowledged: true } }])
+    assert.match(panel.textContent, /Execution status: Queued/)
     vm.$destroy(); vm.$el.remove()
 })

@@ -15,7 +15,7 @@
 		<p v-if="reportError" role="alert">{{ t('duplicatefinder', 'Action report could not be loaded.') }}</p>
 		<article v-if="report" data-action-report>
 			<h3>{{ t('duplicatefinder', 'Exact action report') }} · {{ report.planId }} / {{ report.revision }}</h3>
-			<p><strong>{{ t('duplicatefinder', 'Not executable') }}</strong> · {{ t('duplicatefinder', 'Current file state may have changed since this report was generated.') }}</p>
+			<p>{{ t('duplicatefinder', 'Current file state may have changed since this report was generated. Execution checks it again.') }}</p>
 			<details><summary>{{ t('duplicatefinder', 'Technical report fingerprint') }}</summary><code>{{ report.artifactSha256 }}</code></details>
 			<section v-for="action in report.actions" :key="action.removeRef" class="action-reports__action">
 				<h4>{{ t('duplicatefinder', 'Proposed quarantine move') }} · {{ action.removeRef }}</h4>
@@ -31,18 +31,30 @@
 					</div>
 				</div>
 				<p>{{ t('duplicatefinder', 'Bytes matched during last audit') }}: {{ action.byteAudit.bytesMatchedDuringAudit === true ? t('duplicatefinder', 'Yes') : t('duplicatefinder', 'Unverified') }}</p>
-				<button type="button" :disabled="!mayRequestApproval(action)" @click="beginApproval(action)">{{ t('duplicatefinder', 'Review approval for this move') }}</button>
+				<button type="button" @click="beginApproval(action)">{{ t('duplicatefinder', 'Review approval for this move') }}</button>
 				<p v-if="approvalReason(action)" role="status">{{ approvalReason(action) }}</p>
 				<div v-if="approvalRef === action.removeRef" class="action-reports__approval" data-action-approval>
 					<p v-if="approvalLoading" role="status">{{ t('duplicatefinder', 'Loading approval status') }}</p>
 					<p v-if="approvalError" role="alert">{{ t('duplicatefinder', 'Approval status or recording failed. No file action was started.') }}</p>
-					<p v-if="approvalStatus && approvalStatus.approved">{{ t('duplicatefinder', 'Approval recorded. Execution status is not available in this view.') }}</p>
+					<template v-if="approvalStatus && approvalStatus.approved">
+						<p role="status">{{ t('duplicatefinder', 'Execution status') }}: {{ executionLabel(approvalStatus.executionStatus) }}</p>
+						<p v-if="approvalStatus.maintenanceRecoveryNeeded" role="alert">{{ t('duplicatefinder', 'Maintenance mode or review worker needs operator recovery.') }}</p>
+						<button type="button" :disabled="approvalLoading || executionBusy" @click="refreshApproval(action)">{{ t('duplicatefinder', 'Refresh execution status') }}</button>
+						<p v-if="executionError" role="alert">{{ t('duplicatefinder', 'Request outcome is uncertain. Refresh status before taking further action.') }}</p>
+						<template v-if="approvalStatus.executionStatus === 'not_requested'">
+							<p><strong>{{ t('duplicatefinder', 'Proposed removal') }}:</strong> <span class="action-reports__path">{{ action.source.path }}</span></p>
+							<p><strong>{{ t('duplicatefinder', 'Keep') }}:</strong> <span class="action-reports__path">{{ action.kept.path }}</span></p>
+							<p>{{ t('duplicatefinder', 'A maintenance window will start after this request. The final file and byte checks may block the move.') }}</p>
+							<label><input v-model="executionAcknowledged" type="checkbox"> {{ t('duplicatefinder', 'I authorize this exact approved quarantine move after the final checks.') }}</label>
+							<button type="button" :disabled="!executionAcknowledged || executionBusy || executionError" @click="enqueue(action)">{{ t('duplicatefinder', 'Request quarantine move') }}</button>
+						</template>
+					</template>
 					<template v-else-if="!approvalLoading">
 						<p><strong>{{ t('duplicatefinder', 'Proposed removal') }}:</strong> <span class="action-reports__path">{{ action.source.path }}</span></p>
 						<p><strong>{{ t('duplicatefinder', 'Keep') }}:</strong> <span class="action-reports__path">{{ action.kept.path }}</span></p>
 						<p>{{ t('duplicatefinder', 'Moving the source may remove access through its shared paths. The selected kept file is not shared automatically.') }}</p>
 						<label><input v-model="approvalAcknowledged" type="checkbox"> {{ t('duplicatefinder', 'I reviewed both files, their checks, paths and access consequences for this exact report.') }}</label>
-						<button type="button" :disabled="!approvalAcknowledged || approvalBusy || approvalError" @click="approve(action)">{{ t('duplicatefinder', 'Record approval for this one move') }}</button>
+						<button type="button" :disabled="!approvalAcknowledged || !mayRequestApproval(action) || approvalBusy || approvalError" @click="approve(action)">{{ t('duplicatefinder', 'Record approval for this one move') }}</button>
 					</template>
 				</div>
 				<p>{{ t('duplicatefinder', 'Proposed destination') }}: <span class="action-reports__path">{{ action.proposedDestination || '—' }}</span> · {{ action.destinationStatus }}</p>
@@ -68,8 +80,14 @@ export default {
 	data() { return { reports: [], nextCursor: null, loading: false, listError: false,
 		report: null, reportId: '', reportLoading: false, reportError: false, requestId: 0,
 		approvalRef: null, approvalStatus: null, approvalLoading: false,
-		approvalBusy: false, approvalError: false, approvalAcknowledged: false, approvalRequest: 0 } },
+		approvalBusy: false, approvalError: false, approvalAcknowledged: false, approvalRequest: 0,
+		executionBusy: false, executionError: false, executionAcknowledged: false } },
 	methods: {
+		executionLabel(status) {
+			const labels = { not_requested: 'Not requested', queued: 'Queued', running: 'Final checks running',
+				quarantined: 'Moved to quarantine', restored: 'Restored', blocked: 'Blocked; no automatic retry' }
+			return this.t('duplicatefinder', labels[status] || 'Unknown')
+		},
 		reportTime(reportId) {
 			const match = /^review-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-[a-f0-9]{8}-r(\d+)-/.exec(reportId)
 			return match ? `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]} UTC · ${this.t('duplicatefinder', 'Revision')} ${match[7]}` : reportId
@@ -144,6 +162,8 @@ export default {
 			this.approvalStatus = null
 			this.approvalError = false
 			this.approvalAcknowledged = false
+			this.executionAcknowledged = false
+			this.executionError = false
 			this.approvalLoading = true
 			try {
 				const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/action-reports/'
@@ -151,6 +171,25 @@ export default {
 				if (request === this.approvalRequest) this.approvalStatus = data
 			} catch (error) { if (request === this.approvalRequest) this.approvalError = true }
 			finally { if (request === this.approvalRequest) this.approvalLoading = false }
+		},
+		async refreshApproval(action) {
+			await this.beginApproval(action)
+		},
+		async enqueue(action) {
+			if (!this.executionAcknowledged || this.executionBusy || this.executionError
+				|| this.approvalStatus?.approved !== true || this.approvalStatus?.executionStatus !== 'not_requested') return
+			const request = this.approvalRequest
+			const reportId = this.reportId
+			const digest = this.report.artifactSha256
+			this.executionBusy = true
+			try {
+				const { data } = await axios.post(generateUrl('/apps/duplicatefinder/api/review/action-reports/'
+					+ encodeURIComponent(reportId) + '/execution-requests'), { payload: {
+						actionRef: action.removeRef, artifactSha256: digest, acknowledged: true,
+					} })
+				if (request === this.approvalRequest) this.approvalStatus = data
+			} catch (error) { if (request === this.approvalRequest) this.executionError = true }
+			finally { this.executionBusy = false }
 		},
 		async approve(action) {
 			if (!this.approvalAcknowledged || !this.mayRequestApproval(action) || this.approvalBusy || this.approvalError) return
@@ -186,6 +225,8 @@ export default {
 			this.approvalRef = null
 			this.approvalStatus = null
 			this.approvalAcknowledged = false
+			this.executionAcknowledged = false
+			this.executionError = false
 			this.reportError = false
 			this.reportLoading = true
 			try {
