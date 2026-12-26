@@ -1210,6 +1210,21 @@
     "unavailable or unidentified references" : "nicht verfügbare oder nicht zugeordnete Fundstellen",
     "Group folders or other ownerless mounts cannot be inspected by this share view. Access routes remain unverified." : "Gruppenordner oder andere Speicherorte ohne Eigentümer können in dieser Freigabeansicht nicht geprüft werden. Die Zugriffspfade bleiben ungeprüft.",
     "Review duplicates" : "Dubletten prüfen",
-    "Review duplicates across users without deleting files" : "Dubletten aller Benutzer prüfen, ohne Dateien zu löschen"
+    "Review duplicates across users without deleting files" : "Dubletten aller Benutzer prüfen, ohne Dateien zu löschen",
+    "Current file state may have changed since this report was generated. Execution checks it again." : "Der Dateistand kann sich seit dem Bericht geändert haben. Vor der Ausführung wird er erneut geprüft.",
+    "Execution status" : "Ausführungsstatus",
+    "Refresh execution status" : "Ausführungsstatus aktualisieren",
+    "Request outcome is uncertain. Refresh status before taking further action." : "Der Ausgang der Anfrage ist unklar. Vor weiteren Schritten den Status aktualisieren.",
+    "A maintenance window will start after this request. The final file and byte checks may block the move." : "Nach dieser Anfrage beginnt ein Wartungsfenster. Die abschließende Datei- und Byteprüfung kann das Verschieben verhindern.",
+    "I authorize this exact approved quarantine move after the final checks." : "Ich beauftrage genau diese freigegebene Quarantäneverschiebung nach den abschließenden Prüfungen.",
+    "Request quarantine move" : "Quarantäneverschiebung beauftragen",
+    "Not requested" : "Nicht beauftragt",
+    "Queued" : "In der Warteschlange",
+    "Final checks running" : "Abschließende Prüfungen laufen",
+    "Moved to quarantine" : "In Quarantäne verschoben",
+    "Restored" : "Wiederhergestellt",
+    "Blocked; no automatic retry" : "Blockiert; kein automatischer Neuversuch",
+    "Unknown" : "Unbekannt",
+    "Maintenance mode or review worker needs operator recovery." : "Wartungsmodus oder Prüfworker erfordern einen manuellen Eingriff."
 },"pluralForm" :"nplurals=2; plural=(n != 1);"
 }

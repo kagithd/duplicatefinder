@@ -10,7 +10,7 @@ use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IUserSession;
 
-/** Admin-only reports and explicit approval records; no execution endpoint. */
+/** Admin-only reports, exact approvals, and bounded execution requests. */
 class ActionReportController extends Controller {
     private IUserSession $session;
     private IGroupManager $groups;
@@ -54,6 +54,19 @@ class ActionReportController extends Controller {
             return new DataResponse(['error' => 'invalid_approval_request'], 400);
         }
         return $this->respond(fn() => $this->approvals->approve($reportId, $payload['actionRef'],
+            $payload['artifactSha256'], true, $user->getUID()));
+    }
+
+    public function enqueue(string $reportId, array $payload): DataResponse {
+        $user = $this->session->getUser();
+        if ($user === null || !$this->groups->isAdmin($user->getUID())) return new DataResponse([], 403);
+        if (array_diff(array_keys($payload), ['actionRef', 'artifactSha256', 'acknowledged'])
+            || !is_int($payload['actionRef'] ?? null)
+            || !is_string($payload['artifactSha256'] ?? null)
+            || ($payload['acknowledged'] ?? null) !== true) {
+            return new DataResponse(['error' => 'invalid_execution_request'], 400);
+        }
+        return $this->respond(fn() => $this->approvals->enqueue($reportId, $payload['actionRef'],
             $payload['artifactSha256'], true, $user->getUID()));
     }
 }

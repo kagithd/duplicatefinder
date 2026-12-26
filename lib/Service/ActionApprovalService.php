@@ -5,7 +5,7 @@ use OCA\DuplicateFinder\Db\PlanMapper;
 use OCA\DuplicateFinder\Exception\EvidenceConflictException;
 use OCP\IConfig;
 
-/** Record one reviewed quarantine decision; execution remains a separate CLI step. */
+/** Record one reviewed quarantine decision and queue a separate bounded action request. */
 class ActionApprovalService {
     private ActionReportService $reports;
     private PlanService $plans;
@@ -184,7 +184,7 @@ class ActionApprovalService {
         return ['approved' => true, 'actionRef' => $ref, 'approvedBy' => $admin,
             'approvedAt' => $approval['approvedAt'], 'planId' => $report['planId'],
             'revision' => $report['revision'], 'artifactSha256' => $digest,
-            'executionStatus' => 'unknown'];
+            'executionStatus' => 'not_requested', 'maintenanceRecoveryNeeded' => false];
     }
 
     public function status(string $reportId, int $ref): array {
@@ -208,7 +208,67 @@ class ActionApprovalService {
             || !is_int($approval['approvedAt'] ?? null)) {
             throw new \RuntimeException('Approval record does not match report');
         }
+        $execution = $this->executionStatus($directory, $report, $ref);
         return ['actionRef' => $ref, 'approved' => true, 'approvedBy' => $approval['approvedBy'],
-            'approvedAt' => $approval['approvedAt'], 'executionStatus' => 'unknown'];
+            'approvedAt' => $approval['approvedAt'], 'executionStatus' => $execution['status'],
+            'maintenanceRecoveryNeeded' => $execution['maintenanceRecoveryNeeded']];
+    }
+
+    private function executionStatus(string $directory, array $report, int $ref): array {
+        $path = $directory . '/execution-status-' . $ref . '.json';
+        if (!file_exists($path) && !is_link($path)) {
+            return ['status' => file_exists($directory . '/execution-request-' . $ref . '.json') ? 'queued' : 'not_requested',
+                'maintenanceRecoveryNeeded' => false];
+        }
+        if (is_link($path) || !is_file($path) || fileowner($path) !== posix_geteuid()
+            || (fileperms($path) & 0077) !== 0 || filesize($path) > 65536) {
+            throw new \RuntimeException('Execution status unavailable');
+        }
+        $record = json_decode(file_get_contents($path), true, 16, JSON_THROW_ON_ERROR);
+        if (!is_array($record) || ($record['schemaVersion'] ?? null) !== 1
+            || ($record['planId'] ?? null) !== $report['planId']
+            || ($record['revision'] ?? null) !== $report['revision']
+            || ($record['actionRef'] ?? null) !== $ref
+            || ($record['artifactSha256'] ?? null) !== $report['artifactSha256']
+            || !in_array($record['status'] ?? null, ['queued', 'running', 'quarantined', 'restored', 'blocked'], true)) {
+            throw new \RuntimeException('Execution status does not match report');
+        }
+        return ['status' => $record['status'],
+            'maintenanceRecoveryNeeded' => ($record['maintenanceRecoveryNeeded'] ?? false) === true];
+    }
+
+    public function enqueue(string $reportId, int $ref, string $digest, bool $acknowledged, string $admin): array {
+        if ($ref < 1 || !$acknowledged || !preg_match('/\A[a-f0-9]{64}\z/', $digest)) {
+            throw new \InvalidArgumentException('Exact action request required');
+        }
+        [$report, $directory] = $this->validatedReport($reportId);
+        if (!hash_equals($report['artifactSha256'], $digest)) throw new EvidenceConflictException('Reviewed report changed');
+        $this->selectedAction($report, $ref);
+        $approval = $this->status($reportId, $ref);
+        if ($approval['approved'] !== true || $approval['executionStatus'] !== 'not_requested'
+            || $this->mapper->headRevision($report['planId']) !== $report['revision']) {
+            throw new EvidenceConflictException('Approval or current plan is unavailable');
+        }
+        $request = ['schemaVersion' => 1, 'kind' => 'quarantine_execution_request',
+            'reportId' => $reportId, 'planId' => $report['planId'], 'revision' => $report['revision'],
+            'actionRef' => $ref, 'artifactSha256' => $digest, 'requestedBy' => $admin, 'requestedAt' => time()];
+        $path = $directory . '/execution-request-' . $ref . '.json';
+        $previous = umask(0077);
+        try { $stream = fopen($path, 'x'); }
+        finally { umask($previous); }
+        if ($stream === false) throw new EvidenceConflictException('Execution already requested');
+        try {
+            $bytes = json_encode($request, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
+            if (fwrite($stream, $bytes) !== strlen($bytes) || !fflush($stream) || !fsync($stream)) {
+                throw new \RuntimeException('Execution request could not be saved');
+            }
+        } catch (\Throwable $error) {
+            fclose($stream);
+            unlink($path);
+            throw $error;
+        }
+        fclose($stream);
+        return ['actionRef' => $ref, 'approved' => true, 'executionStatus' => 'queued',
+            'maintenanceRecoveryNeeded' => false];
     }
 }

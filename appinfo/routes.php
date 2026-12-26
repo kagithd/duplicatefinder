@@ -32,6 +32,7 @@ return [
        ['name' => 'action_report#report', 'url' => '/api/review/action-reports/{reportId}', 'verb' => 'GET'],
        ['name' => 'action_report#approval', 'url' => '/api/review/action-reports/{reportId}/approvals/{actionRef}', 'verb' => 'GET'],
        ['name' => 'action_report#approve', 'url' => '/api/review/action-reports/{reportId}/approvals', 'verb' => 'POST'],
+       ['name' => 'action_report#enqueue', 'url' => '/api/review/action-reports/{reportId}/execution-requests', 'verb' => 'POST'],
 
        ['name' => 'check_job#create', 'url' => '/api/review/checks', 'verb' => 'POST'],
        ['name' => 'check_job#listing', 'url' => '/api/review/checks', 'verb' => 'GET'],
