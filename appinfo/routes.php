@@ -11,6 +11,10 @@ return [
        ['name' => 'review#index', 'url' => '/review', 'verb' => 'GET'],
        ['name' => 'review#groups', 'url' => '/api/review/groups', 'verb' => 'GET'],
        ['name' => 'folder_inventory#page', 'url' => '/api/review/folder-inventory', 'verb' => 'GET'],
+       ['name' => 'folder_batch#create', 'url' => '/api/review/folder-batches', 'verb' => 'POST'],
+       ['name' => 'folder_batch#listing', 'url' => '/api/review/folder-batches', 'verb' => 'GET'],
+       ['name' => 'folder_batch#append', 'url' => '/api/review/folder-batches/{batchId}/revisions', 'verb' => 'POST'],
+       ['name' => 'folder_batch#revision', 'url' => '/api/review/folder-batches/{batchId}/revisions/{revision}', 'verb' => 'GET'],
        ['name' => 'review#members', 'url' => '/api/review/groups/{hash}/members', 'verb' => 'GET'],
 
        ['name' => 'detail_artifact#getDetail', 'url' => '/api/review/members/{appRef}/evidence/{evidenceId}/details/{detailId}', 'verb' => 'GET'],

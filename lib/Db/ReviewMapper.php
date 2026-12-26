@@ -442,4 +442,17 @@ class ReviewMapper
         try { return $result->fetchAll(); }
         finally { $result->closeCursor(); }
     }
+
+    /** Re-resolve one reference against its owner's native home filecache. */
+    public function isNativeHomeReference(int $appRef, string $hash): bool
+    {
+        $qb = $this->nativeHomeQuery();
+        $qb->select('f.id')
+            ->andWhere($qb->expr()->eq('f.id', $qb->createNamedParameter($appRef, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('f.file_hash', $qb->createNamedParameter($hash)))
+            ->setMaxResults(1);
+        $result = $qb->executeQuery();
+        try { return $result->fetch() !== false; }
+        finally { $result->closeCursor(); }
+    }
 }

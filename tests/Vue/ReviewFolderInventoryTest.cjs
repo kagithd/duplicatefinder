@@ -64,3 +64,63 @@ test('folder page stays read-only and shows cross-user copies without interpreti
     assert.equal(vm.$el.querySelector('[data-folder-file] button'), null)
     vm.$destroy(); vm.$el.remove()
 })
+
+test('folder draft collects distinct hash groups across pages and saves only an explicit non-executable revision', async () => {
+    const calls = []
+    const hash = n => String(n).repeat(64)
+    const member = (id, owner, folder, name, candidateHash) => ({ id, candidateHash,
+        indexOwner: owner, indexPath: `/${owner}/files/${folder}/${name}`, owner, accessUser: owner,
+        path: `/${owner}/files/${folder}/${name}`, nodeId: id + 100, storageId: `home::${owner}`,
+        etag: `etag-${id}`, size: 42, mtime: 10, availability: 'available', integrity: 'not_checked', hashStatus: 'indexed_unverified' })
+    const first = member(1, 'alice', 'SofortUpload', 'a.jpg', hash('a'))
+    const firstKeep = member(2, 'bob', 'handy', 'a.jpg', hash('a'))
+    const second = member(3, 'alice', 'SofortUpload', 'b.jpg', hash('b'))
+    const secondKeep = member(4, 'bob', 'handy', 'b.jpg', hash('b'))
+    const page = (source, kept, nextCursor) => ({ items: [{ fileId: source.nodeId, path: source.indexPath,
+        size: source.size, indexStatus: 'indexed', appRef: source.id, sourceObserved: source,
+        peerStatus: 'indexed_page_complete', peers: [{ ...kept, sameFileId: false }] }], nextCursor })
+    const pages = [page(first, firstKeep, 101), page(second, secondKeep, null)]
+    const sfc = compiler.parseComponent(fs.readFileSync('src/components/ReviewFolderInventory.vue', 'utf8'))
+    const code = babel.transformSync(sfc.script.content, { babelrc: false, configFile: false,
+        plugins: ['@babel/plugin-transform-modules-commonjs'] }).code
+    const mod = { exports: {} }
+    new Function('require', 'module', 'exports', code)(name => {
+        if (name === '@nextcloud/router') return { generateUrl: value => value }
+        if (name === '@nextcloud/axios') return {
+            get: async (url, options) => {
+                calls.push(['GET', url])
+                return { data: pages[options.params.cursor === 0 ? 0 : 1] }
+            },
+            post: async (url, body) => {
+                calls.push(['POST', url, body])
+                return { data: { batchId: 'a'.repeat(32), revision: 1, folder: body.payload.folder,
+                    preferredFolders: body.payload.preferredFolders, pairs: body.payload.pairs.map(pair => ({
+                        sourceRef: pair.sourceRef, keepRef: pair.keepRef, source: pair.expectedSource, kept: pair.expectedKeep,
+                    })), creator: 'admin', createdAt: 1, recordSha256: hash('c'), executable: false } }
+            },
+        }
+        return require(name)
+    }, mod, mod.exports)
+    const component = mod.exports.default
+    Object.assign(component, compiler.compileToFunctions(sfc.template.content))
+    const vm = new Vue({ ...component, methods: { ...component.methods, t: (_, text) => text } }).$mount()
+    document.body.append(vm.$el)
+    vm.folder = '/alice/files/SofortUpload'; vm.preferredFolder = '/bob/files/handy'
+    vm.start(); await tick()
+    vm.$el.querySelector('[data-add-folder-page]').click(); await tick()
+    assert.equal(vm.selectedPairs.length, 1)
+    await vm.load(101); await tick()
+    vm.$el.querySelector('[data-add-folder-page]').click(); await tick()
+    assert.equal(vm.selectedPairs.length, 2)
+    assert.equal(vm.selectedPairs[0].expectedKeep.sameFileId, undefined)
+    vm.$el.querySelector('[data-save-folder-batch]').click(); await tick()
+    const posts = calls.filter(call => call[0] === 'POST')
+    assert.equal(posts.length, 1)
+    assert.equal(posts[0][1], '/apps/duplicatefinder/api/review/folder-batches')
+    assert.deepEqual(posts[0][2].payload.pairs.map(pair => [pair.sourceRef, pair.keepRef]), [[1, 2], [3, 4]])
+    assert.equal(JSON.stringify(posts[0][2].payload.preferredFolders), JSON.stringify(['/bob/files/handy']))
+    assert.equal(vm.batchRecord.executable, false)
+    assert.equal(vm.$el.querySelectorAll('[data-saved-folder-pair]').length, 2)
+    assert.equal(vm.$el.querySelector('[data-save-folder-batch]').disabled, true)
+    vm.$destroy(); vm.$el.remove()
+})
