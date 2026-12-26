@@ -18,13 +18,15 @@ class FolderInventoryMapper
         $qb->select('fc.fileid', 'fc.path', 'fc.size', 'fc.mtime', 'fc.etag')
             ->from('filecache', 'fc')
             ->innerJoin('fc', 'storages', 's', $qb->expr()->eq('fc.storage', 's.numeric_id'))
-            ->innerJoin('fc', 'mimetypes', 'mt', $qb->expr()->eq('fc.mimetype', 'mt.id'))
+            ->leftJoin('fc', 'mimetypes', 'mt', $qb->expr()->eq('fc.mimetype', 'mt.id'))
             ->where($qb->expr()->eq('s.id', $qb->createNamedParameter('home::' . $owner)))
             ->andWhere($qb->expr()->gt('fc.fileid', $qb->createNamedParameter($cursor, IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->eq($qb->createFunction('SUBSTR(fc.path, 1, '
                 . $qb->createNamedParameter(mb_strlen($prefix, 'UTF-8'), IQueryBuilder::PARAM_INT) . ')'),
                 $qb->createNamedParameter($prefix)))
-            ->andWhere($qb->expr()->neq('mt.mimetype', $qb->createNamedParameter('httpd/unix-directory')))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->isNull('mt.mimetype'),
+                $qb->expr()->neq('mt.mimetype', $qb->createNamedParameter('httpd/unix-directory'))))
             ->orderBy('fc.fileid', 'ASC')->setMaxResults($limit);
         $result = $qb->executeQuery();
         try { return $result->fetchAll(); }
@@ -33,7 +35,7 @@ class FolderInventoryMapper
 
     public function indexedPaths(string $owner, array $paths): array
     {
-        if ($paths === []) return [];
+        if ($paths === []) return ['items' => [], 'complete' => true];
         $qb = $this->db->getQueryBuilder();
         $qb->select('id', 'owner', 'path', 'file_hash', 'ignored')
             ->from('duplicatefinder_finfo')
@@ -43,8 +45,7 @@ class FolderInventoryMapper
         $result = $qb->executeQuery();
         try {
             $rows = $result->fetchAll();
-            if (count($rows) > 100) throw new \RuntimeException('Folder index page is ambiguous');
-            return $rows;
+            return ['items' => array_slice($rows, 0, 100), 'complete' => count($rows) <= 100];
         }
         finally { $result->closeCursor(); }
     }

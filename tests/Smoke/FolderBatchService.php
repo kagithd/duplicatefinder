@@ -66,7 +66,8 @@ $payload = ['folder' => '/alice/files/SofortUpload', 'preferredFolders' => ['/bo
         'expectedSource' => $files[1], 'expectedKeep' => $files[2]]],
     'note' => 'synthetic review', 'idempotencyKey' => 'synthetic-key-001',
     'navigation' => ['nextFileId' => 10, 'filesExamined' => 2,
-        'preferredCandidates' => 1, 'withoutPreferredCandidate' => 1, 'listingEnd' => false]];
+        'preferredCandidates' => 1, 'withoutPreferredCandidate' => 1,
+        'incompleteIndexPages' => 0, 'listingEnd' => false]];
 $first = $service->create($payload, 'admin');
 verify($first['revision'] === 1 && count($first['pairs']) === 1, 'Initial revision');
 verify($first['executable'] === false && $first['completeFolderCoverage'] === false, 'Draft safety');

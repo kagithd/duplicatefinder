@@ -15,10 +15,12 @@
 		<p v-if="loading" role="status">{{ t('duplicatefinder', 'Loading folder page') }}</p>
 		<template v-if="activeFolder">
 			<p>{{ t('duplicatefinder', 'Selected source folder') }}: {{ activeFolder }} · {{ t('duplicatefinder', 'Files on this page') }}: {{ items.length }}</p>
+			<p v-if="!indexPageComplete" role="status">{{ t('duplicatefinder', 'The duplicate index page is incomplete. Its files remain visible but no pairs can be selected from this page.') }}</p>
 			<div class="folder-inventory__collect">
 				<button type="button" data-collect-folder :disabled="collecting || batchBusy || !preferredFolder || selectedPairs.length >= 100 || collectEnd" @click="collectFolder">{{ t('duplicatefinder', 'Collect matching pairs from folder') }}</button>
 				<button v-if="collecting" type="button" data-stop-collect @click="stopCollect">{{ t('duplicatefinder', 'Stop folder collection') }}</button>
 				<p role="status">{{ t('duplicatefinder', 'Folder files examined') }}: {{ collectScanned }} · {{ t('duplicatefinder', 'Unique preferred candidates found') }}: {{ collectEligible }} · {{ t('duplicatefinder', 'Files without a unique preferred candidate') }}: {{ collectUnresolved }}</p>
+				<p v-if="collectIncompletePages" role="status">{{ t('duplicatefinder', 'Folder pages with incomplete duplicate index') }}: {{ collectIncompletePages }}</p>
 				<p v-if="collectEnd">{{ t('duplicatefinder', 'Reached the end of the Nextcloud filecache folder listing. This does not prove complete filesystem coverage.') }}</p>
 				<p v-if="collectLimit">{{ t('duplicatefinder', 'Draft limit reached. Save this selection, then start the next draft to continue at the saved cursor.') }}</p>
 				<p v-if="collectScanned && !collecting && !collectEnd && !collectLimit">{{ t('duplicatefinder', 'More folder pages may remain. Click collect again to continue from the last completed page.') }}</p>
@@ -85,7 +87,7 @@
 				<h4>{{ t('duplicatefinder', 'Exact saved folder draft') }} {{ batchRecord.batchId }} / {{ batchRecord.revision }}</h4>
 				<p>{{ batchRecord.creator }} · {{ new Date(batchRecord.createdAt * 1000).toLocaleString() }} · {{ t('duplicatefinder', 'Not executable') }}</p>
 				<p>{{ t('duplicatefinder', 'Source folder') }}: {{ batchRecord.folder }} · {{ t('duplicatefinder', 'Selected pairs') }}: {{ batchRecord.pairs.length }}</p>
-				<p v-if="batchRecord.navigation">{{ t('duplicatefinder', 'Saved navigation cursor') }}: {{ batchRecord.navigation.nextFileId === null ? '—' : batchRecord.navigation.nextFileId }} · {{ t('duplicatefinder', 'Folder files examined') }}: {{ batchRecord.navigation.filesExamined }}. {{ t('duplicatefinder', 'This cursor is a navigation hint, not verified folder coverage.') }}</p>
+				<p v-if="batchRecord.navigation">{{ t('duplicatefinder', 'Saved navigation cursor') }}: {{ batchRecord.navigation.nextFileId === null ? '—' : batchRecord.navigation.nextFileId }} · {{ t('duplicatefinder', 'Folder files examined') }}: {{ batchRecord.navigation.filesExamined }} · {{ t('duplicatefinder', 'Folder pages with incomplete duplicate index') }}: {{ batchRecord.navigation.incompleteIndexPages || 0 }}. {{ t('duplicatefinder', 'This cursor is a navigation hint, not verified folder coverage.') }}</p>
 				<p>{{ t('duplicatefinder', 'Folder coverage and current bytes are not proven by this draft. Every file action still needs a separate reviewed plan and authorization.') }}</p>
 				<details><summary>{{ t('duplicatefinder', 'Technical record fingerprint') }}</summary><code>{{ batchRecord.recordSha256 }}</code></details>
 				<ol><li v-for="pair in batchRecord.pairs" :key="pair.sourceRef" data-saved-folder-pair>
@@ -105,11 +107,11 @@ import { generateUrl } from '@nextcloud/router'
 
 export default {
 	name: 'ReviewFolderInventory',
-	data() { return { folder: '', preferredFolder: '', activeFolder: '', owner: '', cursor: 0, nextCursor: null, items: [], loading: false, error: '', request: 0,
+	data() { return { folder: '', preferredFolder: '', activeFolder: '', owner: '', cursor: 0, nextCursor: null, items: [], loading: false, error: '', request: 0, indexPageComplete: true,
 		selectedPairs: [], draftFolder: '', draftPreferredFolder: '', batchNote: '', batchId: '', batchRevision: 0,
 		batchRecord: null, batchBusy: false, batchError: '', batchSaved: false, batchKey: '', batchSignature: '', batches: [], nextBatchCursor: null,
 		collecting: false, collectStop: false, collectScope: '', collectCursor: 0, collectScanned: 0,
-		collectEligible: 0, collectUnresolved: 0, collectEnd: false, collectLimit: false, collectError: '', checkOffset: 0 } },
+		collectEligible: 0, collectUnresolved: 0, collectIncompletePages: 0, collectEnd: false, collectLimit: false, collectError: '', checkOffset: 0 } },
 	beforeDestroy() { this.request++; this.collectStop = true },
 	methods: {
 		start() {
@@ -140,12 +142,14 @@ export default {
 			this.loading = true
 			this.error = ''
 			this.items = []
+			this.indexPageComplete = true
 			this.cursor = cursor
 			this.nextCursor = null
 			try {
 				const { data } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/folder-inventory'), { params: { owner: this.owner, folder: this.activeFolder, cursor, pageSize: 10 } })
 				if (request !== this.request) return
 				this.items = data.items
+				this.indexPageComplete = data.indexPageComplete !== false
 				this.nextCursor = data.nextCursor
 			} catch (error) {
 				if (request === this.request) this.error = this.t('duplicatefinder', 'Folder page could not be loaded. No files were changed.')
@@ -171,7 +175,7 @@ export default {
 		addPagePairs() { for (const pair of this.preferredPairs()) this.addPair(pair.source, pair.kept) },
 		resetCollect(scope = '') {
 			this.collectScope = scope; this.collectCursor = 0; this.collectScanned = 0; this.collectEligible = 0
-			this.collectUnresolved = 0; this.collectEnd = false; this.collectLimit = false; this.collectError = ''
+			this.collectUnresolved = 0; this.collectIncompletePages = 0; this.collectEnd = false; this.collectLimit = false; this.collectError = ''
 		},
 		stopCollect() { this.collectStop = true },
 		selectedCheckMembers() {
@@ -209,6 +213,7 @@ export default {
 					this.collectScanned += data.items.length
 					this.collectEligible += candidates.length
 					this.collectUnresolved += data.items.length - candidates.length
+					if (data.indexPageComplete === false) this.collectIncompletePages++
 					this.collectCursor = data.nextCursor
 					this.batchSaved = false; this.batchKey = ''; this.batchSignature = ''
 					if (data.nextCursor === null) { this.collectEnd = true; break }
@@ -258,6 +263,7 @@ export default {
 				pairs: this.selectedPairs, note: this.batchNote,
 				navigation: { nextFileId: this.collectCursor, filesExamined: this.collectScanned,
 					preferredCandidates: this.collectEligible, withoutPreferredCandidate: this.collectUnresolved,
+					incompleteIndexPages: this.collectIncompletePages,
 					listingEnd: this.collectEnd } }
 			if (this.batchId) payload.expectedPredecessor = this.batchRevision
 			const signature = JSON.stringify([this.batchId, payload])
@@ -313,6 +319,7 @@ export default {
 			this.collectScanned = record.navigation.filesExamined
 			this.collectEligible = record.navigation.preferredCandidates
 			this.collectUnresolved = record.navigation.withoutPreferredCandidate
+			this.collectIncompletePages = record.navigation.incompleteIndexPages || 0
 			this.collectEnd = record.navigation.listingEnd
 		},
 		continueBatch() {
@@ -333,7 +340,7 @@ export default {
 		},
 		orderedPeers(item) { return [...item.peers].sort((a, b) => Number(this.preferred(b)) - Number(this.preferred(a))) },
 		indexLabel(status) {
-			const labels = { missing: 'Not in duplicate index', indexed: 'Stored hash available; not rechecked', ignored: 'Ignored by duplicate index', multiple_index_rows: 'Conflicting index rows', invalid_hash: 'Invalid stored hash' }
+			const labels = { missing: 'Not in duplicate index', indexed: 'Stored hash available; not rechecked', ignored: 'Ignored by duplicate index', multiple_index_rows: 'Conflicting index rows', invalid_hash: 'Invalid stored hash', index_page_incomplete: 'Duplicate index page incomplete' }
 			return this.t('duplicatefinder', labels[status] || 'Unknown index state')
 		},
 		formatSize(value) { return new Intl.NumberFormat(undefined).format(value) + ' B' },

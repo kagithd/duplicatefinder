@@ -20,9 +20,9 @@ class FolderInventoryServiceTest extends TestCase
         ]);
         $inventory->expects($this->once())->method('indexedPaths')->with('alice', [
             '/alice/files/SofortUpload/a.jpg', '/alice/files/SofortUpload/unique.jpg',
-        ])->willReturn([
+        ])->willReturn(['complete' => true, 'items' => [
             ['id' => 4, 'owner' => 'alice', 'path' => '/alice/files/SofortUpload/a.jpg', 'file_hash' => $hash, 'ignored' => false],
-        ]);
+        ]]);
         $review = $this->createMock(ReviewService::class);
         $review->expects($this->once())->method('members')->with($hash, 0, 100, 'native')->willReturn([
             'items' => [
@@ -34,11 +34,28 @@ class FolderInventoryServiceTest extends TestCase
         $page = (new FolderInventoryService($inventory, $review))->page('alice', '/alice/files/SofortUpload', 0, 2);
         $this->assertSame(18, $page['nextCursor']);
         $this->assertFalse($page['completeFilesystemInventory']);
+        $this->assertTrue($page['indexPageComplete']);
         $this->assertSame('indexed', $page['items'][0]['indexStatus']);
         $this->assertSame(17, $page['items'][0]['sourceObserved']['nodeId']);
         $this->assertSame('indexed_page_complete', $page['items'][0]['peerStatus']);
         $this->assertSame([false, true], array_column($page['items'][0]['peers'], 'sameFileId'));
         $this->assertSame('missing', $page['items'][1]['indexStatus']);
         $this->assertSame([], $page['items'][1]['peers']);
+    }
+
+    public function testIndexOverflowKeepsFilecacheRowsVisibleWithoutSelectingPeers(): void
+    {
+        $inventory = $this->createMock(FolderInventoryMapper::class);
+        $inventory->method('files')->willReturn([
+            ['fileid' => 17, 'path' => 'files/SofortUpload/a.jpg', 'size' => 42, 'mtime' => 20, 'etag' => 'e1'],
+        ]);
+        $inventory->method('indexedPaths')->willReturn(['complete' => false, 'items' => []]);
+        $review = $this->createMock(ReviewService::class);
+        $review->expects($this->never())->method('members');
+        $page = (new FolderInventoryService($inventory, $review))->page('alice', '/alice/files/SofortUpload', 0, 10);
+        $this->assertFalse($page['indexPageComplete']);
+        $this->assertSame('index_page_incomplete', $page['items'][0]['indexStatus']);
+        $this->assertNull($page['items'][0]['sourceObserved']);
+        $this->assertSame([], $page['items'][0]['peers']);
     }
 }

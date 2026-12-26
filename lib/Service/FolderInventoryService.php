@@ -18,9 +18,10 @@ class FolderInventoryService
         $more = count($rows) > $limit;
         $rows = array_slice($rows, 0, $limit);
         $paths = array_map(static fn (array $row): string => '/' . $owner . '/' . $row['path'], $rows);
+        $indexPage = $this->inventory->indexedPaths($owner, $paths);
         $indexRows = [];
-        foreach ($this->inventory->indexedPaths($owner, $paths) as $row) {
-            $indexRows[$row['path']][] = $row;
+        if ($indexPage['complete']) {
+            foreach ($indexPage['items'] as $row) $indexRows[$row['path']][] = $row;
         }
         $peerCache = [];
         $items = [];
@@ -30,7 +31,8 @@ class FolderInventoryService
             $item = [
                 'fileId' => (int)$row['fileid'], 'owner' => $owner, 'path' => $path,
                 'size' => (int)$row['size'], 'mtime' => (int)$row['mtime'], 'etag' => $row['etag'],
-                'indexStatus' => 'missing', 'appRef' => null, 'sourceObserved' => null, 'peers' => [],
+                'indexStatus' => $indexPage['complete'] ? 'missing' : 'index_page_incomplete',
+                'appRef' => null, 'sourceObserved' => null, 'peers' => [],
                 'peerStatus' => 'not_checked',
             ];
             if (count($references) > 1) $item['indexStatus'] = 'multiple_index_rows';
@@ -66,6 +68,7 @@ class FolderInventoryService
         return [
             'scope' => 'nextcloud_native_home_filecache_and_stored_hashes',
             'completeFilesystemInventory' => false,
+            'indexPageComplete' => $indexPage['complete'],
             'items' => $items,
             'nextCursor' => $more && $rows !== [] ? (int)end($rows)['fileid'] : null,
         ];

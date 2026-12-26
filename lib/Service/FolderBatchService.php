@@ -48,16 +48,17 @@ class FolderBatchService
         }
         $navigation = $payload['navigation'] ?? [
             'nextFileId' => 0, 'filesExamined' => 0, 'preferredCandidates' => 0,
-            'withoutPreferredCandidate' => 0, 'listingEnd' => false,
+            'withoutPreferredCandidate' => 0, 'incompleteIndexPages' => 0, 'listingEnd' => false,
         ];
-        if (!is_array($navigation) || count($navigation) !== 5 ||
-            array_diff(array_keys($navigation), ['nextFileId', 'filesExamined', 'preferredCandidates', 'withoutPreferredCandidate', 'listingEnd']) ||
+        if (!is_array($navigation) || count($navigation) !== 6 ||
+            array_diff(array_keys($navigation), ['nextFileId', 'filesExamined', 'preferredCandidates', 'withoutPreferredCandidate', 'incompleteIndexPages', 'listingEnd']) ||
             !is_bool($navigation['listingEnd'] ?? null) ||
             ($navigation['listingEnd'] ? !array_key_exists('nextFileId', $navigation) || $navigation['nextFileId'] !== null :
                 !is_int($navigation['nextFileId'] ?? null) || $navigation['nextFileId'] < 0) ||
             !is_int($navigation['filesExamined'] ?? null) || $navigation['filesExamined'] < 0 ||
             !is_int($navigation['preferredCandidates'] ?? null) || $navigation['preferredCandidates'] < 0 ||
             !is_int($navigation['withoutPreferredCandidate'] ?? null) || $navigation['withoutPreferredCandidate'] < 0 ||
+            !is_int($navigation['incompleteIndexPages'] ?? null) || $navigation['incompleteIndexPages'] < 0 ||
             $navigation['filesExamined'] !== $navigation['preferredCandidates'] + $navigation['withoutPreferredCandidate']) {
             throw new \InvalidArgumentException('Invalid folder navigation hint');
         }
