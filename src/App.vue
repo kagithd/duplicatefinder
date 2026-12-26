@@ -87,6 +87,13 @@
 						</div>
 					</div>
 					<div class="topbar-actions">
+						<a
+							v-if="adminReviewAvailable"
+							class="topbar-review-link"
+							:href="reviewUrl"
+							:title="t('duplicatefinder', 'Review duplicates across users without deleting files')">
+								{{ t('duplicatefinder', 'Review duplicates') }}
+						</a>
 						<button
 							v-if="activeView === 'details'"
 							type="button"
@@ -733,6 +740,7 @@
 
 <script>
 import { NcAppContent, NcContent, NcLoadingIcon, NcAppSettingsDialog, NcAppSettingsSection, NcButton, NcModal } from '@nextcloud/vue';
+import { generateUrl } from '@nextcloud/router';
 import DuplicateNavigation from './components/DuplicateNavigation.vue';
 import DuplicateDetails from './components/DuplicateDetails.vue';
 import OriginFoldersSettings from './components/OriginFoldersSettings.vue';
@@ -775,6 +783,7 @@ import FolderMultiple from 'vue-material-design-icons/FolderMultiple';
 import Delete from 'vue-material-design-icons/Delete';
 import FilterOutline from 'vue-material-design-icons/FilterOutline';
 import FilterSettings from './components/FilterSettings.vue';
+import { isAdminReviewAvailable } from './tools/reviewEntry';
 
 const {
 	fetchDuplicates,
@@ -889,6 +898,8 @@ export default {
 			shortcutsDialogOpen: false,
 			lastFocusedBeforeShortcuts: null,
 			proCompanionInstalled: false,
+			adminReviewAvailable: isAdminReviewAvailable(),
+			reviewUrl: generateUrl('/apps/duplicatefinder/review'),
 			proModalOpen: false,
 			proModalDismissed: false,
 			proModalAutoShown: false,
@@ -2444,7 +2455,8 @@ export default {
 
 .app-content-topbar .topbar-scan-button,
 .app-content-topbar .topbar-empty-folders-button,
-.app-content-topbar .topbar-pro-button {
+.app-content-topbar .topbar-pro-button,
+.app-content-topbar .topbar-review-link {
 	display: inline-flex !important;
 	align-items: center !important;
 	justify-content: center !important;
@@ -2460,6 +2472,7 @@ export default {
 	font-size: 0.9rem;
 	line-height: 1.2 !important;
 	cursor: pointer;
+	text-decoration: none;
 	box-sizing: border-box;
 	transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
@@ -2476,7 +2489,9 @@ export default {
 .app-content-topbar .topbar-empty-folders-button:hover:not(:disabled),
 .app-content-topbar .topbar-empty-folders-button:focus-visible:not(:disabled),
 .app-content-topbar .topbar-pro-button:hover:not(:disabled),
-.app-content-topbar .topbar-pro-button:focus-visible:not(:disabled) {
+.app-content-topbar .topbar-pro-button:focus-visible:not(:disabled),
+.app-content-topbar .topbar-review-link:hover,
+.app-content-topbar .topbar-review-link:focus-visible {
 	background-color: var(--color-background-dark);
 	border-color: var(--color-primary-element);
 }
@@ -2799,6 +2814,7 @@ export default {
 	.app-content-topbar .topbar-scan-button,
 	.app-content-topbar .topbar-empty-folders-button,
 	.app-content-topbar .topbar-pro-button,
+	.app-content-topbar .topbar-review-link,
 	.app-content-topbar .topbar-bulk-delete-button {
 		min-height: 44px;
 	}
@@ -3108,6 +3124,7 @@ export default {
 .app-content-topbar .topbar-scan-button:focus-visible,
 .app-content-topbar .topbar-empty-folders-button:focus-visible,
 .app-content-topbar .topbar-pro-button:focus-visible,
+.app-content-topbar .topbar-review-link:focus-visible,
 .app-content-topbar .topbar-bulk-delete-button:focus-visible,
 .nc-confirm-dialog__button:focus-visible {
 	outline: 2px solid var(--color-primary-element, #0082c9) !important;

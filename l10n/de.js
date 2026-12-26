@@ -1210,6 +1210,8 @@ OC.L10N.register(
     "distinct file IDs in current metadata" : "unterschiedliche Datei-IDs in aktuellen Metadaten",
     "resolved references" : "zugeordnete Fundstellen",
     "unavailable or unidentified references" : "nicht verfügbare oder nicht zugeordnete Fundstellen",
-    "Group folders or other ownerless mounts cannot be inspected by this share view. Access routes remain unverified." : "Gruppenordner oder andere Speicherorte ohne Eigentümer können in dieser Freigabeansicht nicht geprüft werden. Die Zugriffspfade bleiben ungeprüft."
+    "Group folders or other ownerless mounts cannot be inspected by this share view. Access routes remain unverified." : "Gruppenordner oder andere Speicherorte ohne Eigentümer können in dieser Freigabeansicht nicht geprüft werden. Die Zugriffspfade bleiben ungeprüft.",
+    "Review duplicates" : "Dubletten prüfen",
+    "Review duplicates across users without deleting files" : "Dubletten aller Benutzer prüfen, ohne Dateien zu löschen"
 },
 "nplurals=2; plural=(n != 1);");

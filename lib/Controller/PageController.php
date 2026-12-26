@@ -8,7 +8,9 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\EventDispatcher\IEventDispatcher;
+use OCP\IGroupManager;
 use OCP\IRequest;
+use OCP\IUserSession;
 
 class PageController extends Controller
 {
@@ -25,10 +27,16 @@ class PageController extends Controller
     /** @var ?IInitialState */
     private $initialState;
 
+    private IUserSession $session;
+
+    private IGroupManager $groups;
+
     public function __construct(
         $appName,
         IRequest $request,
         IEventDispatcher $eventDispatcher,
+        IUserSession $session,
+        IGroupManager $groups,
         ?IAppManager $appManager = null,
         ?IInitialState $initialState = null
     ) {
@@ -36,6 +44,8 @@ class PageController extends Controller
 
         $this->appName = $appName;
         $this->eventDispatcher = $eventDispatcher;
+        $this->session = $session;
+        $this->groups = $groups;
         $this->appManager = $appManager;
         $this->initialState = $initialState;
     }
@@ -60,6 +70,9 @@ class PageController extends Controller
                 }
             }
             $this->initialState->provideInitialState('pro_companion_installed', $proInstalled);
+            $user = $this->session->getUser();
+            $this->initialState->provideInitialState('admin_review_available',
+                $user !== null && $this->groups->isAdmin($user->getUID()));
         }
         $response = new TemplateResponse($this->appName, 'App');
 

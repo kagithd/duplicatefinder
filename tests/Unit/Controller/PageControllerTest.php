@@ -8,7 +8,10 @@ use OCP\App\IAppManager;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\EventDispatcher\IEventDispatcher;
+use OCP\IGroupManager;
 use OCP\IRequest;
+use OCP\IUser;
+use OCP\IUserSession;
 use PHPUnit\Framework\TestCase;
 
 class PageControllerTest extends TestCase
@@ -16,6 +19,8 @@ class PageControllerTest extends TestCase
     private $controller;
     private $request;
     private $eventDispatcher;
+    private $session;
+    private $groups;
 
     protected function setUp(): void
     {
@@ -23,11 +28,15 @@ class PageControllerTest extends TestCase
 
         $this->request = $this->createMock(IRequest::class);
         $this->eventDispatcher = $this->createMock(IEventDispatcher::class);
+        $this->session = $this->createMock(IUserSession::class);
+        $this->groups = $this->createMock(IGroupManager::class);
 
         $this->controller = new PageController(
             'duplicatefinder',
             $this->request,
-            $this->eventDispatcher
+            $this->eventDispatcher,
+            $this->session,
+            $this->groups
         );
     }
 
@@ -58,9 +67,10 @@ class PageControllerTest extends TestCase
             ->willReturn(true);
 
         $initialState = $this->createMock(IInitialState::class);
-        $initialState->expects($this->once())
+        $provided = [];
+        $initialState->expects($this->exactly(2))
             ->method('provideInitialState')
-            ->with('pro_companion_installed', true);
+            ->willReturnCallback(static function ($key, $value) use (&$provided): void { $provided[$key] = $value; });
 
         $this->eventDispatcher->expects($this->once())
             ->method('dispatch');
@@ -69,6 +79,8 @@ class PageControllerTest extends TestCase
             'duplicatefinder',
             $this->request,
             $this->eventDispatcher,
+            $this->session,
+            $this->groups,
             $appManager,
             $initialState
         );
@@ -76,6 +88,7 @@ class PageControllerTest extends TestCase
         $response = $controller->index();
         $this->assertInstanceOf(TemplateResponse::class, $response);
         $this->assertEquals('App', $response->getTemplateName());
+        $this->assertSame(['pro_companion_installed' => true, 'admin_review_available' => false], $provided);
     }
 
     public function testIndexProvidesProCompanionInstalledFalseWhenAppMissing(): void
@@ -87,9 +100,10 @@ class PageControllerTest extends TestCase
             ->willReturn(false);
 
         $initialState = $this->createMock(IInitialState::class);
-        $initialState->expects($this->once())
+        $provided = [];
+        $initialState->expects($this->exactly(2))
             ->method('provideInitialState')
-            ->with('pro_companion_installed', false);
+            ->willReturnCallback(static function ($key, $value) use (&$provided): void { $provided[$key] = $value; });
 
         $this->eventDispatcher->expects($this->once())
             ->method('dispatch');
@@ -98,11 +112,50 @@ class PageControllerTest extends TestCase
             'duplicatefinder',
             $this->request,
             $this->eventDispatcher,
+            $this->session,
+            $this->groups,
             $appManager,
             $initialState
         );
 
         $response = $controller->index();
         $this->assertInstanceOf(TemplateResponse::class, $response);
+        $this->assertSame(['pro_companion_installed' => false, 'admin_review_available' => false], $provided);
+    }
+
+    public function testIndexProvidesReviewEntryOnlyToAdmin(): void
+    {
+        $user = $this->createMock(IUser::class);
+        $user->method('getUID')->willReturn('review-admin');
+        $this->session->method('getUser')->willReturn($user);
+        $this->groups->expects($this->once())->method('isAdmin')->with('review-admin')->willReturn(true);
+        $provided = [];
+        $initialState = $this->createMock(IInitialState::class);
+        $initialState->method('provideInitialState')
+            ->willReturnCallback(static function ($key, $value) use (&$provided): void { $provided[$key] = $value; });
+        $controller = new PageController('duplicatefinder', $this->request, $this->eventDispatcher,
+            $this->session, $this->groups, null, $initialState);
+
+        $controller->index();
+
+        $this->assertSame(true, $provided['admin_review_available']);
+    }
+
+    public function testIndexHidesReviewEntryFromNormalUser(): void
+    {
+        $user = $this->createMock(IUser::class);
+        $user->method('getUID')->willReturn('review-user');
+        $this->session->method('getUser')->willReturn($user);
+        $this->groups->expects($this->once())->method('isAdmin')->with('review-user')->willReturn(false);
+        $provided = [];
+        $initialState = $this->createMock(IInitialState::class);
+        $initialState->method('provideInitialState')
+            ->willReturnCallback(static function ($key, $value) use (&$provided): void { $provided[$key] = $value; });
+        $controller = new PageController('duplicatefinder', $this->request, $this->eventDispatcher,
+            $this->session, $this->groups, null, $initialState);
+
+        $controller->index();
+
+        $this->assertSame(false, $provided['admin_review_available']);
     }
 }
