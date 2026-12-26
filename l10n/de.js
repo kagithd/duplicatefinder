@@ -1194,6 +1194,22 @@ OC.L10N.register(
     "Other access paths may exist." : "Weitere Zugriffspfade können vorhanden sein.",
     "Index pages were read at separate moments." : "Indexseiten wurden zu unterschiedlichen Zeitpunkten gelesen.",
     "This report does not propose index cleanup." : "Dieser Bericht sieht keine Indexbereinigung vor.",
-    "Path not determined" : "Pfad nicht ermittelt"
+    "Path not determined" : "Pfad nicht ermittelt",
+    "ETag" : "ETag",
+    "File identities not fully resolved" : "Dateiidentitäten nicht vollständig zugeordnet",
+    "No resolved independent copies on this page; continue to the next page or disable the page filter." : "Auf dieser Seite wurden keine eigenständigen Kopien zugeordnet. Wechseln Sie zur nächsten Seite oder deaktivieren Sie den Seitenfilter.",
+    "On this page" : "Auf dieser Seite",
+    "One file ID through multiple paths" : "Eine Datei-ID über mehrere Pfade",
+    "Other reference pages have not been checked for distinct file IDs." : "Weitere Fundstellenseiten wurden noch nicht auf unterschiedliche Datei-IDs geprüft.",
+    "Resolved access path user" : "Benutzer des zugeordneten Zugriffspfads",
+    "Retry" : "Erneut versuchen",
+    "Show only groups with multiple file IDs on this page" : "Nur Gruppen mit mehreren Datei-IDs auf dieser Seite anzeigen",
+    "Stored index user" : "Benutzer im gespeicherten Index",
+    "These paths refer to the same Nextcloud file. They are not independent removable copies; deleting one can affect all access paths." : "Diese Pfade verweisen auf dieselbe Nextcloud-Datei. Sie sind keine eigenständigen entfernbaren Kopien; das Löschen kann alle Zugriffspfade betreffen.",
+    "distinct Nextcloud file IDs" : "unterschiedliche Nextcloud-Datei-IDs",
+    "distinct file IDs in current metadata" : "unterschiedliche Datei-IDs in aktuellen Metadaten",
+    "resolved references" : "zugeordnete Fundstellen",
+    "unavailable or unidentified references" : "nicht verfügbare oder nicht zugeordnete Fundstellen",
+    "Group folders or other ownerless mounts cannot be inspected by this share view. Access routes remain unverified." : "Gruppenordner oder andere Speicherorte ohne Eigentümer können in dieser Freigabeansicht nicht geprüft werden. Die Zugriffspfade bleiben ungeprüft."
 },
 "nplurals=2; plural=(n != 1);");
