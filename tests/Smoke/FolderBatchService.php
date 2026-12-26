@@ -64,10 +64,13 @@ $service = new FolderBatchService($mapper, new FolderBatchPolicy(), $review, new
 $payload = ['folder' => '/alice/files/SofortUpload', 'preferredFolders' => ['/bob/files/handy'],
     'pairs' => [['sourceRef' => 1, 'keepRef' => 2,
         'expectedSource' => $files[1], 'expectedKeep' => $files[2]]],
-    'note' => 'synthetic review', 'idempotencyKey' => 'synthetic-key-001'];
+    'note' => 'synthetic review', 'idempotencyKey' => 'synthetic-key-001',
+    'navigation' => ['nextFileId' => 10, 'filesExamined' => 2,
+        'preferredCandidates' => 1, 'withoutPreferredCandidate' => 1, 'listingEnd' => false]];
 $first = $service->create($payload, 'admin');
 verify($first['revision'] === 1 && count($first['pairs']) === 1, 'Initial revision');
 verify($first['executable'] === false && $first['completeFolderCoverage'] === false, 'Draft safety');
+verify($first['navigation']['nextFileId'] === 10 && in_array('navigation_hint_not_verified', $first['limitations'], true), 'Cursor is an unverified hint');
 $review->files[1]['etag'] = 'changed';
 verify($service->create($payload, 'admin') === $first, 'Exact retry survives later metadata change');
 $review->files[1]['etag'] = $files[1]['etag'];
@@ -79,7 +82,12 @@ $second = $service->append($first['batchId'], $secondPayload, 'admin');
 verify($second['revision'] === 2, 'New immutable revision');
 verify($service->revision($first['batchId'], 1)['note'] === 'synthetic review', 'Old revision retained');
 verify($service->revision($first['batchId'], 2)['headRevision'] === 2, 'Current head visible');
+$invalidPayload = $payload;
+$invalidPayload['idempotencyKey'] = 'synthetic-key-003';
+$invalidPayload['navigation']['filesExamined'] = 3;
+try { $service->create($invalidPayload, 'admin'); throw new RuntimeException('Inconsistent cursor accepted'); }
+catch (InvalidArgumentException $expected) { verify(true, 'Inconsistent navigation counts rejected'); }
 $mapper->records[$first['batchId']][2]['note'] = 'tampered';
 try { $service->revision($first['batchId'], 2); throw new RuntimeException('Tampered revision accepted'); }
 catch (RuntimeException $error) { verify($error->getMessage() === 'Folder draft fingerprint mismatch', 'Fingerprint check'); }
-echo "Folder batch service: 7 synthetic assertions passed\n";
+echo "Folder batch service: 9 synthetic assertions passed\n";

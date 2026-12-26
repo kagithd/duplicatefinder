@@ -34,8 +34,8 @@ class FolderBatchService
         $bytes = json_encode($payload, JSON_THROW_ON_ERROR);
         if (strlen($bytes) > 1024 * 1024 || array_diff(array_keys($payload),
             $batchId === null
-                ? ['folder', 'preferredFolders', 'pairs', 'note', 'idempotencyKey']
-                : ['folder', 'preferredFolders', 'pairs', 'note', 'idempotencyKey', 'expectedPredecessor'])) {
+                ? ['folder', 'preferredFolders', 'pairs', 'note', 'navigation', 'idempotencyKey']
+                : ['folder', 'preferredFolders', 'pairs', 'note', 'navigation', 'idempotencyKey', 'expectedPredecessor'])) {
             throw new \InvalidArgumentException('Invalid folder draft request');
         }
         $key = $payload['idempotencyKey'] ?? null;
@@ -45,6 +45,21 @@ class FolderBatchService
             !is_array($payload['pairs'] ?? null) ||
             !is_string($payload['note'] ?? null) || strlen($payload['note']) > 4096) {
             throw new \InvalidArgumentException('Invalid folder draft fields');
+        }
+        $navigation = $payload['navigation'] ?? [
+            'nextFileId' => 0, 'filesExamined' => 0, 'preferredCandidates' => 0,
+            'withoutPreferredCandidate' => 0, 'listingEnd' => false,
+        ];
+        if (!is_array($navigation) || count($navigation) !== 5 ||
+            array_diff(array_keys($navigation), ['nextFileId', 'filesExamined', 'preferredCandidates', 'withoutPreferredCandidate', 'listingEnd']) ||
+            !is_bool($navigation['listingEnd'] ?? null) ||
+            ($navigation['listingEnd'] ? !array_key_exists('nextFileId', $navigation) || $navigation['nextFileId'] !== null :
+                !is_int($navigation['nextFileId'] ?? null) || $navigation['nextFileId'] < 0) ||
+            !is_int($navigation['filesExamined'] ?? null) || $navigation['filesExamined'] < 0 ||
+            !is_int($navigation['preferredCandidates'] ?? null) || $navigation['preferredCandidates'] < 0 ||
+            !is_int($navigation['withoutPreferredCandidate'] ?? null) || $navigation['withoutPreferredCandidate'] < 0 ||
+            $navigation['filesExamined'] !== $navigation['preferredCandidates'] + $navigation['withoutPreferredCandidate']) {
+            throw new \InvalidArgumentException('Invalid folder navigation hint');
         }
         $digest = hash('sha256', json_encode(['batchId' => $batchId, 'previous' => $previous,
             'payload' => $payload], JSON_THROW_ON_ERROR));
@@ -58,8 +73,10 @@ class FolderBatchService
             'batchId' => $batchId ?? bin2hex(random_bytes(16)),
             'revision' => $previous + 1, 'creator' => $creator, 'createdAt' => time(),
             'state' => 'decision_draft', 'note' => $payload['note'],
+            'navigation' => $navigation,
             ...$selection,
         ];
+        $record['limitations'][] = 'navigation_hint_not_verified';
         $record['recordSha256'] = hash('sha256', json_encode($record, JSON_THROW_ON_ERROR));
         if (strlen(json_encode($record, JSON_THROW_ON_ERROR)) > 2 * 1024 * 1024) {
             throw new \InvalidArgumentException('Folder draft exceeds saved record limit');

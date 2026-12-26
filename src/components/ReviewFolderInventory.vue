@@ -85,6 +85,7 @@
 				<h4>{{ t('duplicatefinder', 'Exact saved folder draft') }} {{ batchRecord.batchId }} / {{ batchRecord.revision }}</h4>
 				<p>{{ batchRecord.creator }} · {{ new Date(batchRecord.createdAt * 1000).toLocaleString() }} · {{ t('duplicatefinder', 'Not executable') }}</p>
 				<p>{{ t('duplicatefinder', 'Source folder') }}: {{ batchRecord.folder }} · {{ t('duplicatefinder', 'Selected pairs') }}: {{ batchRecord.pairs.length }}</p>
+				<p v-if="batchRecord.navigation">{{ t('duplicatefinder', 'Saved navigation cursor') }}: {{ batchRecord.navigation.nextFileId === null ? '—' : batchRecord.navigation.nextFileId }} · {{ t('duplicatefinder', 'Folder files examined') }}: {{ batchRecord.navigation.filesExamined }}. {{ t('duplicatefinder', 'This cursor is a navigation hint, not verified folder coverage.') }}</p>
 				<p>{{ t('duplicatefinder', 'Folder coverage and current bytes are not proven by this draft. Every file action still needs a separate reviewed plan and authorization.') }}</p>
 				<details><summary>{{ t('duplicatefinder', 'Technical record fingerprint') }}</summary><code>{{ batchRecord.recordSha256 }}</code></details>
 				<ol><li v-for="pair in batchRecord.pairs" :key="pair.sourceRef" data-saved-folder-pair>
@@ -92,6 +93,7 @@
 					<button type="button" data-prepare-saved-pair :disabled="batchBusy" @click="$emit('prepare-pair', { sourceRef: pair.sourceRef, keepRef: pair.keepRef, fileId: pair.source.nodeId, path: pair.source.indexPath })">{{ t('duplicatefinder', 'Prepare individual plan for this pair') }}</button>
 				</li></ol>
 				<button type="button" :disabled="batchBusy || selectedPairs.length > 0 || batchRecord.headRevision !== batchRecord.revision" @click="editBatch">{{ t('duplicatefinder', 'Edit as new folder revision') }}</button>
+				<button v-if="batchRecord.navigation && batchRecord.preferredFolders.length === 1 && !batchRecord.navigation.listingEnd" type="button" data-continue-folder :disabled="batchBusy || selectedPairs.length > 0 || batchRecord.headRevision !== batchRecord.revision" @click="continueBatch">{{ t('duplicatefinder', 'Start next draft from saved cursor') }}</button>
 			</template>
 		</section>
 	</section>
@@ -208,7 +210,9 @@ export default {
 					this.collectEligible += candidates.length
 					this.collectUnresolved += data.items.length - candidates.length
 					this.collectCursor = data.nextCursor
+					this.batchSaved = false; this.batchKey = ''; this.batchSignature = ''
 					if (data.nextCursor === null) { this.collectEnd = true; break }
+					if (this.selectedPairs.length >= 100) { this.collectLimit = true; break }
 				}
 			} catch (error) {
 				this.collectError = this.t('duplicatefinder', 'Folder collection paused after the last completed page. Retry to continue; no files were changed.')
@@ -251,7 +255,10 @@ export default {
 		async saveBatch() {
 			if (this.batchBusy || !this.selectedPairs.length) return
 			const payload = { folder: this.draftFolder, preferredFolders: this.draftPreferredFolder ? [this.draftPreferredFolder] : [],
-				pairs: this.selectedPairs, note: this.batchNote }
+				pairs: this.selectedPairs, note: this.batchNote,
+				navigation: { nextFileId: this.collectCursor, filesExamined: this.collectScanned,
+					preferredCandidates: this.collectEligible, withoutPreferredCandidate: this.collectUnresolved,
+					listingEnd: this.collectEnd } }
 			if (this.batchId) payload.expectedPredecessor = this.batchRevision
 			const signature = JSON.stringify([this.batchId, payload])
 			if (signature !== this.batchSignature) {
@@ -286,15 +293,39 @@ export default {
 			finally { this.batchBusy = false }
 		},
 		editBatch() {
-			if (!this.batchRecord || this.selectedPairs.length) return
+			if (!this.batchRecord || this.selectedPairs.length || this.batchRecord.headRevision !== this.batchRecord.revision) return
 			this.batchId = this.batchRecord.batchId; this.batchRevision = this.batchRecord.headRevision || this.batchRecord.revision
 			this.draftFolder = this.batchRecord.folder; this.draftPreferredFolder = this.batchRecord.preferredFolders[0] || ''
 			this.folder = this.draftFolder; this.preferredFolder = this.draftPreferredFolder
+			this.activeFolder = this.draftFolder; this.owner = this.draftFolder.split('/')[1]
 			this.batchNote = this.batchRecord.note
 			this.selectedPairs = this.batchRecord.pairs.map(pair => ({ sourceRef: pair.sourceRef, keepRef: pair.keepRef,
 				expectedSource: pair.source, expectedKeep: pair.kept }))
+			this.restoreNavigation(this.batchRecord)
 			this.checkOffset = 0
 			this.batchSaved = false; this.batchKey = ''; this.batchSignature = ''
+			this.load(0)
+		},
+		restoreNavigation(record) {
+			this.resetCollect(JSON.stringify([record.folder, record.preferredFolders[0] || '']))
+			if (!record.navigation) return
+			this.collectCursor = record.navigation.nextFileId
+			this.collectScanned = record.navigation.filesExamined
+			this.collectEligible = record.navigation.preferredCandidates
+			this.collectUnresolved = record.navigation.withoutPreferredCandidate
+			this.collectEnd = record.navigation.listingEnd
+		},
+		continueBatch() {
+			const record = this.batchRecord
+			if (!record || this.selectedPairs.length || record.headRevision !== record.revision ||
+				record.preferredFolders.length !== 1 || !record.navigation || record.navigation.listingEnd) return
+			const match = record.folder.match(/^\/([^/]+)\/files(?:\/.*)?$/)
+			if (!match) return
+			this.selectedPairs = []; this.batchId = ''; this.batchRevision = 0; this.batchNote = ''
+			this.batchSaved = false; this.batchKey = ''; this.batchSignature = ''; this.batchError = ''; this.checkOffset = 0
+			this.folder = record.folder; this.activeFolder = record.folder; this.owner = match[1]
+			this.preferredFolder = record.preferredFolders[0]; this.restoreNavigation(record)
+			this.load(this.collectCursor)
 		},
 		preferred(peer) {
 			const prefix = this.preferredFolder.replace(/\/$/, '') + '/'

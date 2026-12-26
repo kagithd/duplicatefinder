@@ -89,13 +89,14 @@ test('folder draft collects distinct hash groups across pages and saves only an 
         if (name === '@nextcloud/router') return { generateUrl: value => value }
         if (name === '@nextcloud/axios') return {
             get: async (url, options) => {
-                calls.push(['GET', url])
+                calls.push(['GET', url, options.params])
                 return { data: pages[options.params.cursor === 0 ? 0 : 1] }
             },
             post: async (url, body) => {
                 calls.push(['POST', url, body])
                 return { data: { batchId: 'a'.repeat(32), revision: 1, folder: body.payload.folder,
-                    preferredFolders: body.payload.preferredFolders, pairs: body.payload.pairs.map(pair => ({
+                    preferredFolders: body.payload.preferredFolders, navigation: body.payload.navigation,
+                    pairs: body.payload.pairs.map(pair => ({
                         sourceRef: pair.sourceRef, keepRef: pair.keepRef, source: pair.expectedSource, kept: pair.expectedKeep,
                     })), creator: 'admin', createdAt: 1, recordSha256: hash('c'), executable: false } }
             },
@@ -127,6 +128,7 @@ test('folder draft collects distinct hash groups across pages and saves only an 
     assert.deepEqual(posts[0][2].payload.pairs.map(pair => [pair.sourceRef, pair.keepRef]), [[1, 2], [3, 4]])
     assert.equal(JSON.stringify(posts[0][2].payload.preferredFolders), JSON.stringify(['/bob/files/handy']))
     assert.equal(vm.batchRecord.executable, false)
+    assert.equal(vm.batchRecord.navigation.listingEnd, true)
     assert.equal(vm.$el.querySelectorAll('[data-saved-folder-pair]').length, 2)
     let preparedPair = null
     vm.$on('prepare-pair', pair => { preparedPair = pair })
@@ -148,5 +150,13 @@ test('folder draft collects distinct hash groups across pages and saves only an 
     assert.equal(vm.selectedPairs.length, 1)
     assert.equal(vm.selectedPairs[0].sourceRef, 3)
     assert.equal(vm.collectEnd, true)
+    vm.discardBatch(); await tick()
+    vm.batchRecord = { ...vm.batchRecord, navigation: { nextFileId: 101, filesExamined: 1,
+        preferredCandidates: 1, withoutPreferredCandidate: 0, listingEnd: false } }
+    await tick()
+    vm.$el.querySelector('[data-continue-folder]').click(); await tick()
+    assert.equal(vm.collectCursor, 101)
+    assert.equal(vm.collectScanned, 1)
+    assert.equal(calls.filter(call => call[0] === 'GET').at(-1)[2].cursor, 101)
     vm.$destroy(); vm.$el.remove()
 })
