@@ -5,6 +5,8 @@ OC.L10N.register(
     "Reports show earlier observations. A separate approval records a decision but does not move or delete files." : "Berichte zeigen frühere Prüfungen. Eine separate Freigabe hält die Entscheidung fest, verschiebt oder löscht aber keine Dateien.",
     "Review approval for this move" : "Freigabe für diese Verschiebung prüfen",
     "This action has unresolved review blockers and cannot be approved." : "Für diese Aktion sind noch Prüfhindernisse offen; sie kann nicht freigegeben werden.",
+    "Each selected image needs a successful decode check before approval." : "Für jede ausgewählte Bilddatei ist vor der Freigabe eine erfolgreiche Dekodierprüfung nötig.",
+    "The kept image needs a visible-content assessment before approval." : "Für das zu behaltende Bild muss vor der Freigabe sichtbarer Inhalt bestätigt sein.",
     "Loading approval status" : "Freigabestatus wird geladen",
     "Approval status or recording failed. No file action was started." : "Freigabestatus oder Speicherung fehlgeschlagen. Es wurde keine Dateiaktion gestartet.",
     "Approval recorded. Execution status is not available in this view." : "Freigabe gespeichert. Der Ausführungsstatus ist in dieser Ansicht nicht verfügbar.",
