@@ -1,2 +1,2 @@
 <?php
-script('duplicatefinder', 'duplicatefinder-review-approval-e7c70efb');
+script('duplicatefinder', 'duplicatefinder-review-image-readiness-617d101f');

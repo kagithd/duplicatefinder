@@ -32,7 +32,7 @@
 				</div>
 				<p>{{ t('duplicatefinder', 'Bytes matched during last audit') }}: {{ action.byteAudit.bytesMatchedDuringAudit === true ? t('duplicatefinder', 'Yes') : t('duplicatefinder', 'Unverified') }}</p>
 				<button type="button" :disabled="!mayRequestApproval(action)" @click="beginApproval(action)">{{ t('duplicatefinder', 'Review approval for this move') }}</button>
-				<p v-if="!mayRequestApproval(action)">{{ t('duplicatefinder', 'This action has unresolved review blockers and cannot be approved.') }}</p>
+				<p v-if="approvalReason(action)" role="status">{{ approvalReason(action) }}</p>
 				<div v-if="approvalRef === action.removeRef" class="action-reports__approval" data-action-approval>
 					<p v-if="approvalLoading" role="status">{{ t('duplicatefinder', 'Loading approval status') }}</p>
 					<p v-if="approvalError" role="alert">{{ t('duplicatefinder', 'Approval status or recording failed. No file action was started.') }}</p>
@@ -113,14 +113,29 @@ export default {
 				{ role: this.t('duplicatefinder', 'Keep'), file: action.kept, metadata: action.keptCurrentMetadata, audit: action.byteAudit.kept },
 			]
 		},
-		mayRequestApproval(action) {
+		approvalReason(action) {
 			const expected = ['explicit_approval_missing', 'locked_preflight_missing', 'quarantine_destination_not_checked']
-			return this.report?.headRevision === this.report?.revision
-				&& action.kind === 'proposed_quarantine_move'
-				&& Array.isArray(action.blockers)
-				&& [...action.blockers].sort().join('|') === expected.join('|')
-				&& action.byteAudit?.bytesMatchedDuringAudit === true
-				&& action.indexedRoutesComplete === true
+			if (this.report?.headRevision !== this.report?.revision
+				|| action.kind !== 'proposed_quarantine_move'
+				|| !Array.isArray(action.blockers)
+				|| [...action.blockers].sort().join('|') !== expected.join('|')
+				|| action.byteAudit?.bytesMatchedDuringAudit !== true
+				|| action.indexedRoutesComplete !== true) {
+				return this.t('duplicatefinder', 'This action has unresolved review blockers and cannot be approved.')
+			}
+			const image = file => /\.(?:jpg|jpeg|png|gif|webp|tif|tiff|bmp|heic|heif|avif)$/i.test(file?.path || '')
+			const decoded = file => (file.imageChecks || []).some(check => check.decodeStatus === 'passed'
+				&& Number.isInteger(check.framesDecoded) && check.framesDecoded > 0)
+			if ([action.source, action.kept].some(file => image(file) && !decoded(file))) {
+				return this.t('duplicatefinder', 'Each selected image needs a successful decode check before approval.')
+			}
+			if (image(action.kept) && action.kept.manualAssessment?.status !== 'content_visible') {
+				return this.t('duplicatefinder', 'The kept image needs a visible-content assessment before approval.')
+			}
+			return ''
+		},
+		mayRequestApproval(action) {
+			return !this.approvalReason(action)
 		},
 		async beginApproval(action) {
 			const request = ++this.approvalRequest
