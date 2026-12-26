@@ -80,6 +80,7 @@ test('folder draft collects distinct hash groups across pages and saves only an 
         size: source.size, indexStatus: 'indexed', appRef: source.id, sourceObserved: source,
         peerStatus: 'indexed_page_complete', peers: [{ ...kept, sameFileId: false }] }], nextCursor })
     const pages = [page(first, firstKeep, 101), page(second, secondKeep, null)]
+    pages[0].items[0].peers.push({ ...firstKeep, id: 5, indexPath: '/bob/files/handy/alias.jpg', sameFileId: false })
     const sfc = compiler.parseComponent(fs.readFileSync('src/components/ReviewFolderInventory.vue', 'utf8'))
     const code = babel.transformSync(sfc.script.content, { babelrc: false, configFile: false,
         plugins: ['@babel/plugin-transform-modules-commonjs'] }).code
@@ -107,6 +108,7 @@ test('folder draft collects distinct hash groups across pages and saves only an 
     document.body.append(vm.$el)
     vm.folder = '/alice/files/SofortUpload'; vm.preferredFolder = '/bob/files/handy'
     vm.start(); await tick()
+    assert.equal(vm.preferredPairs().length, 1)
     await vm.collectFolder(); await tick()
     assert.equal(vm.selectedPairs.length, 2)
     assert.equal(vm.collectScanned, 2)

@@ -156,7 +156,9 @@ export default {
 				if (item.indexStatus !== 'indexed' || item.peerStatus !== 'indexed_page_complete' || !item.sourceObserved) return []
 				const peers = this.independentPeers(item).filter(peer => peer.availability === 'available' && this.preferred(peer)
 					&& !peer.indexPath.startsWith(this.activeFolder + '/'))
-				return peers.length === 1 ? [{ source: item.sourceObserved, kept: peers[0] }] : []
+				const physical = new Map()
+				for (const peer of peers) if (!physical.has(peer.nodeId)) physical.set(peer.nodeId, peer)
+				return physical.size === 1 ? [{ source: item.sourceObserved, kept: [...physical.values()][0] }] : []
 			})
 		},
 		preferredCheckMembers() {
