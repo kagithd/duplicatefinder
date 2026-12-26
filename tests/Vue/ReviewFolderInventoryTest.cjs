@@ -126,6 +126,11 @@ test('folder draft collects distinct hash groups across pages and saves only an 
     assert.equal(JSON.stringify(posts[0][2].payload.preferredFolders), JSON.stringify(['/bob/files/handy']))
     assert.equal(vm.batchRecord.executable, false)
     assert.equal(vm.$el.querySelectorAll('[data-saved-folder-pair]').length, 2)
+    let preparedPair = null
+    vm.$on('prepare-pair', pair => { preparedPair = pair })
+    vm.$el.querySelector('[data-prepare-saved-pair]').click()
+    assert.deepEqual(JSON.parse(JSON.stringify(preparedPair)), { sourceRef: 1, keepRef: 2,
+        fileId: first.nodeId, path: first.indexPath })
     assert.equal(vm.$el.querySelector('[data-save-folder-batch]').disabled, true)
     vm.resetCollect(vm.collectScope)
     vm.selectedPairs = Array.from({ length: 99 }, (_, index) => ({ sourceRef: 1000 + index,

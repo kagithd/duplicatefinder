@@ -38,6 +38,7 @@
     "Folder coverage and current bytes are not proven by this draft. Every file action still needs a separate reviewed plan and authorization." : "Der Entwurf belegt weder die vollständige Ordnerabdeckung noch die aktuellen Dateibytes. Jede Dateiaktion benötigt einen gesondert geprüften und freigegebenen Plan.",
     "Technical record fingerprint" : "Technischer Fingerabdruck des Datensatzes",
     "Edit as new folder revision" : "Als neue Ordnerrevision bearbeiten",
+    "Prepare individual plan for this pair" : "Einzelplan für dieses Paar vorbereiten",
     "Discard or save the current folder draft before changing folders." : "Vor dem Ordnerwechsel den aktuellen Ordnerentwurf speichern oder verwerfen.",
     "A folder draft can contain at most 100 pairs." : "Ein Ordnerentwurf kann höchstens 100 Paare enthalten.",
     "Folder draft was not confirmed. Retry without changing the selection, or load saved drafts to check its status." : "Der Ordnerentwurf wurde nicht bestätigt. Auswahl unverändert erneut senden oder gespeicherte Entwürfe auf den Status prüfen.",

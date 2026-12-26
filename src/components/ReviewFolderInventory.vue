@@ -89,6 +89,7 @@
 				<details><summary>{{ t('duplicatefinder', 'Technical record fingerprint') }}</summary><code>{{ batchRecord.recordSha256 }}</code></details>
 				<ol><li v-for="pair in batchRecord.pairs" :key="pair.sourceRef" data-saved-folder-pair>
 					{{ pair.source.indexOwner }} · {{ pair.source.indexPath }} → {{ pair.kept.indexOwner }} · {{ pair.kept.indexPath }}
+					<button type="button" data-prepare-saved-pair :disabled="batchBusy" @click="$emit('prepare-pair', { sourceRef: pair.sourceRef, keepRef: pair.keepRef, fileId: pair.source.nodeId, path: pair.source.indexPath })">{{ t('duplicatefinder', 'Prepare individual plan for this pair') }}</button>
 				</li></ol>
 				<button type="button" :disabled="batchBusy || selectedPairs.length > 0 || batchRecord.headRevision !== batchRecord.revision" @click="editBatch">{{ t('duplicatefinder', 'Edit as new folder revision') }}</button>
 			</template>
