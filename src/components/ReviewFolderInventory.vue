@@ -15,11 +15,14 @@
 		<p v-if="loading" role="status">{{ t('duplicatefinder', 'Loading folder page') }}</p>
 		<template v-if="activeFolder">
 			<p>{{ t('duplicatefinder', 'Selected source folder') }}: {{ activeFolder }} · {{ t('duplicatefinder', 'Files on this page') }}: {{ items.length }}</p>
+			<p>{{ t('duplicatefinder', 'Preferred-pair candidates on this page') }}: {{ preferredPairs().length }}. {{ t('duplicatefinder', 'Only pairs with exactly one independent, available copy in the preferred folder are selected for byte checks.') }}</p>
+			<button type="button" data-folder-batch-check :disabled="loading || !preferredPairs().length" @click="$emit('add-byte-checks', preferredCheckMembers())">{{ t('duplicatefinder', 'Add preferred pairs to SHA-256 check selection') }}</button>
 			<p v-if="!loading && !items.length">{{ t('duplicatefinder', 'No files on this page') }}</p>
 			<ol>
 				<li v-for="item in items" :key="item.fileId" data-folder-file>
 					<strong>{{ item.path }}</strong>
 					<p>{{ t('duplicatefinder', 'File ID') }} {{ item.fileId }} · {{ formatSize(item.size) }} · {{ indexLabel(item.indexStatus) }}</p>
+					<p v-if="item.indexStatus === 'source_identity_unavailable'" role="status">{{ t('duplicatefinder', 'Current source identity could not be confirmed; no action is prepared.') }}</p>
 					<p v-if="item.peerStatus === 'too_many_index_references'" role="status">{{ t('duplicatefinder', 'More than 100 indexed references; this list is incomplete.') }}</p>
 					<p v-if="!independentPeers(item).length && item.peerStatus === 'too_many_index_references'">{{ t('duplicatefinder', 'No independent copy in the displayed references; result unresolved.') }}</p>
 					<p v-else-if="!independentPeers(item).length">{{ t('duplicatefinder', 'No independent native copy shown. Keep this file.') }}</p>
@@ -29,7 +32,7 @@
 							<span v-if="peer.sameFileId"> · {{ t('duplicatefinder', 'Same physical file through another path') }}</span>
 							<span v-else-if="preferred(peer)"> · {{ t('duplicatefinder', 'Preferred folder') }}</span>
 							<span v-if="peer.availability !== 'available'"> · {{ t('duplicatefinder', 'Current file unavailable') }}</span>
-							<button v-if="item.appRef && peer.availability === 'available' && !peer.sameFileId && item.peerStatus === 'indexed_page_complete'" data-prepare-pair type="button" @click="$emit('prepare-pair', { sourceRef: item.appRef, keepRef: peer.id, fileId: item.fileId, path: item.path })">{{ t('duplicatefinder', 'Prepare proposal with this kept copy') }}</button>
+							<button v-if="item.sourceObserved && peer.availability === 'available' && !peer.sameFileId && item.peerStatus === 'indexed_page_complete'" data-prepare-pair type="button" @click="$emit('prepare-pair', { sourceRef: item.appRef, keepRef: peer.id, fileId: item.fileId, path: item.path })">{{ t('duplicatefinder', 'Prepare proposal with this kept copy') }}</button>
 						</li>
 					</ul>
 					<button v-if="item.appRef && independentPeers(item).length" type="button" @click="$emit('open-reference', item.appRef)">{{ t('duplicatefinder', 'Open this duplicate group') }}</button>
@@ -79,6 +82,20 @@ export default {
 			} finally { if (request === this.request) this.loading = false }
 		},
 		independentPeers(item) { return item.peers.filter(peer => peer.nodeId !== null && !peer.sameFileId) },
+		preferredPairs() {
+			if (!this.preferredFolder) return []
+			return this.items.flatMap(item => {
+				if (item.indexStatus !== 'indexed' || item.peerStatus !== 'indexed_page_complete' || !item.sourceObserved) return []
+				const peers = this.independentPeers(item).filter(peer => peer.availability === 'available' && this.preferred(peer)
+					&& !peer.indexPath.startsWith(this.activeFolder + '/'))
+				return peers.length === 1 ? [{ source: item.sourceObserved, kept: peers[0] }] : []
+			})
+		},
+		preferredCheckMembers() {
+			const selected = new Map()
+			for (const pair of this.preferredPairs()) for (const member of [pair.source, pair.kept]) selected.set(member.id, member)
+			return [...selected.values()]
+		},
 		preferred(peer) {
 			const prefix = this.preferredFolder.replace(/\/$/, '') + '/'
 			return this.preferredFolder !== '' && peer.indexPath.startsWith(prefix)

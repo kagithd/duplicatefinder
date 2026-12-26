@@ -26,7 +26,7 @@ class FolderInventoryServiceTest extends TestCase
         $review = $this->createMock(ReviewService::class);
         $review->expects($this->once())->method('members')->with($hash, 0, 100, 'native')->willReturn([
             'items' => [
-                ['id' => 4, 'nodeId' => 17],
+                ['id' => 4, 'nodeId' => 17, 'indexPath' => '/alice/files/SofortUpload/a.jpg', 'availability' => 'available'],
                 ['id' => 5, 'indexOwner' => 'bob', 'indexPath' => '/bob/files/handy/a.jpg', 'nodeId' => 70, 'availability' => 'available'],
                 ['id' => 6, 'indexOwner' => 'alice', 'indexPath' => '/alice/files/share/a.jpg', 'nodeId' => 17, 'availability' => 'available'],
             ], 'nextCursor' => null,
@@ -35,6 +35,7 @@ class FolderInventoryServiceTest extends TestCase
         $this->assertSame(18, $page['nextCursor']);
         $this->assertFalse($page['completeFilesystemInventory']);
         $this->assertSame('indexed', $page['items'][0]['indexStatus']);
+        $this->assertSame(17, $page['items'][0]['sourceObserved']['nodeId']);
         $this->assertSame('indexed_page_complete', $page['items'][0]['peerStatus']);
         $this->assertSame([false, true], array_column($page['items'][0]['peers'], 'sameFileId'));
         $this->assertSame('missing', $page['items'][1]['indexStatus']);

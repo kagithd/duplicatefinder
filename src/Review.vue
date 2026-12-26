@@ -23,7 +23,7 @@
 			<p>{{ appliedStorage === 'native' ? t('duplicatefinder', 'Groups include all matching owner-home originals. SMB, group folders and shared mount paths are excluded.') : t('duplicatefinder', 'Other copies in matching groups remain visible. Filters use stored index users and paths, not verified current ownership.') }}</p>
             <p>{{ t('duplicatefinder', 'Applied scope') }}: {{ appliedStorage === 'native' ? t('duplicatefinder', 'Only native Nextcloud home files') : t('duplicatefinder', 'All storage locations') }} &middot; {{ appliedOwner || t('duplicatefinder', 'All users') }} &middot; {{ appliedFolder || t('duplicatefinder', 'All folders') }}</p>
         </form>
-		<ReviewFolderInventory @open-reference="openEvidenceReference" @prepare-pair="prepareFolderPair" />
+		<ReviewFolderInventory @open-reference="openEvidenceReference" @prepare-pair="prepareFolderPair" @add-byte-checks="addFolderByteChecks" />
         <div class="review__columns">
 			<section class="review__groups" :aria-busy="groupsLoading" aria-labelledby="review-groups-heading">
 				<h2 id="review-groups-heading">
@@ -280,6 +280,18 @@ export default {
 		},
 	},
 	methods: {
+		addFolderByteChecks(members) {
+			const checks = this.$refs.checks
+			if (!Array.isArray(members) || !members.length || checks.busy ||
+				(checks.selection.length && checks.kind !== 'content') || checks.selection.length + members.filter(member => !checks.selection.some(item => item.appRef === member.id)).length > 20) {
+				this.referenceError = this.t('duplicatefinder', 'The check selection is full or uses another check type. Queue or clear it first.')
+				return
+			}
+			if (!checks.selection.length) { checks.kind = 'content'; checks.preview = false }
+			for (const member of members) checks.choose(member)
+			this.referenceError = ''
+			this.$refs.checks.$el.scrollIntoView?.({ block: 'start' })
+		},
 		async prepareFolderPair(pair) {
 			if (!Number.isSafeInteger(pair.sourceRef) || !Number.isSafeInteger(pair.keepRef) || pair.sourceRef === pair.keepRef) return
 			await this.openEvidenceReference(pair.sourceRef)

@@ -44,6 +44,20 @@ function mount(get, post = async () => { throw new Error("unexpected mutation") 
 }
 function dispose(vm) { vm.$destroy(); vm.$el.remove() }
 
+test('folder byte-check shortcut fills only the existing bounded check draft', async () => {
+    const vm = mount(async () => ({ data: { items: [], nextCursor: null } }))
+    await tick()
+    const members = [{ id: 4, nodeId: 7 }, { id: 5, nodeId: 8 }]
+    vm.addFolderByteChecks(members)
+    assert.equal(vm.$refs.checks.kind, 'content')
+    assert.deepEqual(vm.$refs.checks.selection.map(item => item.appRef), [4, 5])
+    assert.equal(vm.$refs.checks.record, null)
+    vm.addFolderByteChecks(Array.from({ length: 20 }, (_, index) => ({ id: index + 10, nodeId: index + 10 })))
+    assert.deepEqual(vm.$refs.checks.selection.map(item => item.appRef), [4, 5])
+    assert.match(vm.referenceError, /selection is full/)
+    dispose(vm)
+})
+
 test('folder pair opens a current group and prepares an explicit kept relationship only', async () => {
     const calls = []
     const source = { id: 4, candidateHash: hashA, indexOwner: 'alice', indexPath: '/alice/files/SofortUpload/a.jpg',

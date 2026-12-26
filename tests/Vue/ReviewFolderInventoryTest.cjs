@@ -14,6 +14,7 @@ test('folder page stays read-only and shows cross-user copies without interpreti
     const calls = []
     const pages = [
         { items: [{ fileId: 7, owner: 'alice', path: '/alice/files/SofortUpload/<img>.jpg', size: 12, indexStatus: 'indexed', appRef: 4,
+            sourceObserved: { id: 4, indexPath: '/alice/files/SofortUpload/<img>.jpg', nodeId: 7, availability: 'available' },
             peerStatus: 'indexed_page_complete', peers: [
                 { id: 5, indexOwner: 'bob', indexPath: '/bob/files/handy/<script>.jpg', nodeId: 8, sameFileId: false, availability: 'available' },
                 { id: 6, indexOwner: 'alice', indexPath: '/alice/files/shared/<img>.jpg', nodeId: 7, sameFileId: true, availability: 'available' },
@@ -43,11 +44,16 @@ test('folder page stays read-only and shows cross-user copies without interpreti
     assert.deepEqual(calls[0][1], { owner: 'alice', folder: '/alice/files/SofortUpload', cursor: 0, pageSize: 10 })
     assert.equal(vm.independentPeers(vm.items[0]).length, 1)
     assert.equal(vm.preferred(vm.items[0].peers[0]), true)
+    assert.deepEqual(vm.preferredCheckMembers().map(member => member.id), [4, 5])
     assert.equal(vm.$el.querySelector('img,script'), null)
     let opened = null
     vm.$on('open-reference', value => { opened = value })
     let prepared = null
     vm.$on('prepare-pair', value => { prepared = value })
+    let checks = null
+    vm.$on('add-byte-checks', value => { checks = value })
+    vm.$el.querySelector('[data-folder-batch-check]').click()
+    assert.deepEqual(checks.map(member => member.id), [4, 5])
     vm.$el.querySelector('[data-prepare-pair]').click()
     assert.deepEqual(prepared, { sourceRef: 4, keepRef: 5, fileId: 7, path: '/alice/files/SofortUpload/<img>.jpg' })
     vm.$el.querySelector('[data-folder-file] > button').click()

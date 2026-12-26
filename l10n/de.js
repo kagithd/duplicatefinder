@@ -3,6 +3,11 @@ OC.L10N.register(
     {
     "Duplicate Finder" : "Duplikatfinder",
     "Review a whole folder" : "Ganzen Ordner prüfen",
+    "Preferred-pair candidates on this page" : "Bevorzugte Dateipaare auf dieser Seite",
+    "Only pairs with exactly one independent, available copy in the preferred folder are selected for byte checks." : "Für Byteprüfungen werden nur Paare mit genau einer eigenständigen, verfügbaren Kopie im bevorzugten Ordner ausgewählt.",
+    "Add preferred pairs to SHA-256 check selection" : "Bevorzugte Paare zur SHA-256-Prüfauswahl hinzufügen",
+    "Current source identity could not be confirmed; no action is prepared." : "Die aktuelle Identität der Quelldatei konnte nicht bestätigt werden; keine Aktion wird vorbereitet.",
+    "The check selection is full or uses another check type. Queue or clear it first." : "Die Prüfauswahl ist voll oder nutzt eine andere Prüfart. Zuerst einreihen oder leeren.",
     "Prepare proposal with this kept copy" : "Vorschlag mit dieser Behaltekopie vorbereiten",
     "Source file changed. Reload the folder page before preparing a proposal." : "Die Quelldatei hat sich geändert. Vor dem Vorschlag die Ordnerseite neu laden.",
     "Save or discard the draft for the other group first." : "Zuerst den Entwurf der anderen Gruppe speichern oder verwerfen.",

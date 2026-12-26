@@ -30,7 +30,7 @@ class FolderInventoryService
             $item = [
                 'fileId' => (int)$row['fileid'], 'owner' => $owner, 'path' => $path,
                 'size' => (int)$row['size'], 'mtime' => (int)$row['mtime'], 'etag' => $row['etag'],
-                'indexStatus' => 'missing', 'appRef' => null, 'peers' => [],
+                'indexStatus' => 'missing', 'appRef' => null, 'sourceObserved' => null, 'peers' => [],
                 'peerStatus' => 'not_checked',
             ];
             if (count($references) > 1) $item['indexStatus'] = 'multiple_index_rows';
@@ -47,10 +47,18 @@ class FolderInventoryService
                     }
                     $item['peerStatus'] = $peerCache[$hash]['nextCursor'] === null ? 'indexed_page_complete' : 'too_many_index_references';
                     foreach ($peerCache[$hash]['items'] as $peer) {
-                        if ((int)$peer['id'] === $item['appRef']) continue;
+                        if ((int)$peer['id'] === $item['appRef']) {
+                            if (($peer['availability'] ?? null) === 'available' && (int)($peer['nodeId'] ?? 0) === $item['fileId'] && ($peer['indexPath'] ?? null) === $path) {
+                                $item['sourceObserved'] = $peer;
+                            } else {
+                                $item['indexStatus'] = 'source_identity_unavailable';
+                            }
+                            continue;
+                        }
                         $peer['sameFileId'] = $peer['nodeId'] !== null && (int)$peer['nodeId'] === $item['fileId'];
                         $item['peers'][] = $peer;
                     }
+                    if ($item['sourceObserved'] === null) $item['indexStatus'] = 'source_identity_unavailable';
                 }
             }
             $items[] = $item;
