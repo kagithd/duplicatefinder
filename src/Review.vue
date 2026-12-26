@@ -23,6 +23,7 @@
 			<p>{{ appliedStorage === 'native' ? t('duplicatefinder', 'Groups include all matching owner-home originals. SMB, group folders and shared mount paths are excluded.') : t('duplicatefinder', 'Other copies in matching groups remain visible. Filters use stored index users and paths, not verified current ownership.') }}</p>
             <p>{{ t('duplicatefinder', 'Applied scope') }}: {{ appliedStorage === 'native' ? t('duplicatefinder', 'Only native Nextcloud home files') : t('duplicatefinder', 'All storage locations') }} &middot; {{ appliedOwner || t('duplicatefinder', 'All users') }} &middot; {{ appliedFolder || t('duplicatefinder', 'All folders') }}</p>
         </form>
+		<ReviewFolderInventory @open-reference="openEvidenceReference" @prepare-pair="prepareFolderPair" />
         <div class="review__columns">
 			<section class="review__groups" :aria-busy="groupsLoading" aria-labelledby="review-groups-heading">
 				<h2 id="review-groups-heading">
@@ -216,6 +217,7 @@
 
 <script>
 import ReviewComparison from './components/ReviewComparison.vue'
+import ReviewFolderInventory from './components/ReviewFolderInventory.vue'
 import ReviewMissingFindings from './components/ReviewMissingFindings.vue'
 import ReviewEvidenceSearch from './components/ReviewEvidenceSearch.vue'
 import ReviewShares from './components/ReviewShares.vue'
@@ -229,7 +231,7 @@ import { generateUrl } from '@nextcloud/router'
 
 export default {
 	name: 'Review',
-	components: { ReviewComparison, ReviewMissingFindings, ReviewEvidenceSearch, ReviewPlan, ReviewPreview, ReviewChecks, ReviewShares, ReviewWorker, ReviewActionReports },
+	components: { ReviewComparison, ReviewFolderInventory, ReviewMissingFindings, ReviewEvidenceSearch, ReviewPlan, ReviewPreview, ReviewChecks, ReviewShares, ReviewWorker, ReviewActionReports },
 	data() {
 		return {
 			filterOwner: '', filterFolder: '', appliedOwner: '', appliedFolder: '',
@@ -278,6 +280,34 @@ export default {
 		},
 	},
 	methods: {
+		async prepareFolderPair(pair) {
+			if (!Number.isSafeInteger(pair.sourceRef) || !Number.isSafeInteger(pair.keepRef) || pair.sourceRef === pair.keepRef) return
+			await this.openEvidenceReference(pair.sourceRef)
+			const request = this.referenceRequest
+			const source = this.members.find(member => member.id === pair.sourceRef)
+			if (!source || source.nodeId !== pair.fileId || source.indexPath !== pair.path || source.availability !== 'available') {
+				this.referenceError = this.t('duplicatefinder', 'Source file changed. Reload the folder page before preparing a proposal.')
+				return
+			}
+			const plan = this.$refs.plan
+			if (plan.draftHash && plan.draftHash !== source.candidateHash) {
+				this.referenceError = this.t('duplicatefinder', 'Save or discard the draft for the other group first.')
+				return
+			}
+			try {
+				const { data: kept } = await axios.get(generateUrl('/apps/duplicatefinder/api/review/references/' + pair.keepRef))
+				if (request !== this.referenceRequest) return
+				if (kept.id !== pair.keepRef || kept.candidateHash !== source.candidateHash || kept.availability !== 'available' || kept.nodeId === source.nodeId || kept.nodeId === null) throw new Error('Changed keeper')
+				plan.choose(kept, 'keep', null)
+				plan.choose(source, 'remove', null)
+				const removal = plan.decisions.find(item => item.appRef === source.id)
+				if (removal) plan.setKeepRef(removal, String(kept.id))
+				await this.$nextTick()
+				this.$refs.plan.$el.scrollIntoView?.({ block: 'start' })
+			} catch (error) {
+				if (request === this.referenceRequest) this.referenceError = this.t('duplicatefinder', 'Kept file changed. Reload the folder page before preparing a proposal.')
+			}
+		},
         assessDetail(assessment) {
             const accepted = this.$refs.plan?.assessDetail(assessment)
             this.$refs.checks.setDetailNotice(assessment, this.t('duplicatefinder', accepted

@@ -10,6 +10,7 @@ return [
        ['name' => 'review_group#page', 'url' => '/api/review/members/{appRef}/group-members', 'verb' => 'GET'],
        ['name' => 'review#index', 'url' => '/review', 'verb' => 'GET'],
        ['name' => 'review#groups', 'url' => '/api/review/groups', 'verb' => 'GET'],
+       ['name' => 'folder_inventory#page', 'url' => '/api/review/folder-inventory', 'verb' => 'GET'],
        ['name' => 'review#members', 'url' => '/api/review/groups/{hash}/members', 'verb' => 'GET'],
 
        ['name' => 'detail_artifact#getDetail', 'url' => '/api/review/members/{appRef}/evidence/{evidenceId}/details/{detailId}', 'verb' => 'GET'],

@@ -22,7 +22,7 @@ function mount(get, post = async () => { throw new Error("unexpected mutation") 
     const code = babel.transformSync(sfc.script.content, { babelrc: false, configFile: false, plugins: ['@babel/plugin-transform-modules-commonjs'] }).code
     const module = { exports: {} }
     const fakeRequire = name => {
-        if (name === './components/ReviewComparison.vue' || name === './components/ReviewMissingFindings.vue' || name === './components/ReviewEvidenceSearch.vue' || name === './ReviewShares.vue' || name === './components/ReviewShares.vue' || name === './components/ReviewChecks.vue' || name === './components/ReviewPlan.vue' || name === './components/ReviewPreview.vue' || name === './components/ReviewWorker.vue' || name === './components/ReviewActionReports.vue' || name === './ReviewPreview.vue') {
+        if (name === './components/ReviewComparison.vue' || name === './components/ReviewFolderInventory.vue' || name === './components/ReviewMissingFindings.vue' || name === './components/ReviewEvidenceSearch.vue' || name === './ReviewShares.vue' || name === './components/ReviewShares.vue' || name === './components/ReviewChecks.vue' || name === './components/ReviewPlan.vue' || name === './components/ReviewPreview.vue' || name === './components/ReviewWorker.vue' || name === './components/ReviewActionReports.vue' || name === './ReviewPreview.vue') {
             const child = compiler.parseComponent(fs.readFileSync(path.join(__dirname, '../../src', name.startsWith('./components/') ? name : './components/' + name.slice(2)), 'utf8'))
             const childCode = babel.transformSync(child.script.content, { babelrc: false, configFile: false, plugins: ['@babel/plugin-transform-modules-commonjs'] }).code
             const childMod = { exports: {} }
@@ -43,6 +43,29 @@ function mount(get, post = async () => { throw new Error("unexpected mutation") 
     return vm
 }
 function dispose(vm) { vm.$destroy(); vm.$el.remove() }
+
+test('folder pair opens a current group and prepares an explicit kept relationship only', async () => {
+    const calls = []
+    const source = { id: 4, candidateHash: hashA, indexOwner: 'alice', indexPath: '/alice/files/SofortUpload/a.jpg',
+        owner: 'alice', path: '/alice/files/SofortUpload/a.jpg', nodeId: 7, availability: 'available' }
+    const kept = { id: 5, candidateHash: hashA, indexOwner: 'bob', indexPath: '/bob/files/handy/a.jpg',
+        owner: 'bob', path: '/bob/files/handy/a.jpg', nodeId: 8, availability: 'available' }
+    const vm = mount(async url => {
+        calls.push(url)
+        if (url.endsWith('/references/4')) return { data: source }
+        if (url.endsWith('/references/5')) return { data: kept }
+        if (url.endsWith('/members')) return { data: { items: [source, kept], nextCursor: null } }
+        return { data: { items: [], nextCursor: null } }
+    })
+    await tick()
+    await vm.prepareFolderPair({ sourceRef: 4, keepRef: 5, fileId: 7, path: source.indexPath })
+    assert.deepEqual(vm.$refs.plan.decisions.map(item => [item.appRef, item.action, item.keepRef]), [
+        [5, 'keep', null], [4, 'remove', 5],
+    ])
+    assert.equal(vm.$refs.plan.saved, false)
+    assert.equal(calls.filter(url => url.includes('/plans')).length, 0)
+    vm.$refs.plan.discard(); dispose(vm)
+})
 
 test('review opens on duplicate selection and keeps worker and reports collapsed below decisions', async () => {
     const vm = mount(async () => ({ data: { items: [], nextCursor: null } }))
